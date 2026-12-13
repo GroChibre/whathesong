@@ -5,92 +5,148 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🔧 Admin - Blind Test</title>
     <style>
-        body { font-family: system-ui, sans-serif; background: #0f0f1a; color: #e5e5f0; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; margin: 0; padding: 20px; padding-top: 50px; }
-        .container { width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; }
-        h1 { text-align: center; color: #6366f1; margin-top: 0; font-size: 1.5rem; }
-        h3 { color: #6366f1; margin-bottom: 10px; border-bottom: 1px solid #2a2a4a; padding-bottom: 5px; margin-top: 30px; }
-        .hidden { display: none !important; }
-        input, select, button { font-family: inherit; font-size: 1rem; width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #2a2a4a; box-sizing: border-box; margin-bottom: 10px; }
-        input, select { background: #0f0f1a; color: #e5e5f0; }
-        button { background: #6366f1; color: white; font-weight: 600; cursor: pointer; border: none; transition: background 0.2s; }
+        :root { --bg: #0f0f1a; --card: #1a1a2e; --border: #2a2a4a; --accent: #6366f1; --text: #e5e5f0; --dim: #8888a0; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        
+        .container { width: 100%; max-width: 800px; background: var(--card); border-radius: 16px; border: 1px solid var(--border); overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.6); }
+        
+        /* Login */
+        #loginScreen { padding: 40px; max-width: 400px; margin: 0 auto; }
+        h1 { text-align: center; color: var(--accent); font-size: 1.8rem; margin-bottom: 20px; }
+        
+        /* Dashboard Layout */
+        #adminScreen { display: flex; flex-direction: column; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 20px 30px; background: rgba(0,0,0,0.2); border-bottom: 1px solid var(--border); }
+        .top-bar h1 { font-size: 1.3rem; margin: 0; }
+        .user-info { font-size: 0.9rem; color: var(--dim); display: flex; align-items: center; gap: 10px; }
+        .badge { background: #ec4899; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; }
+
+        /* Tabs Navigation */
+        .tabs { display: flex; background: rgba(0,0,0,0.1); padding: 0 10px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+        .tab-btn { padding: 15px 20px; background: none; border: none; color: var(--dim); font-weight: 600; font-size: 0.95rem; cursor: pointer; border-bottom: 3px solid transparent; transition: all 0.2s; white-space: nowrap; }
+        .tab-btn:hover { color: var(--text); }
+        .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+        /* Content Areas */
+        .tab-content { padding: 30px; display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Forms & Inputs */
+        label { font-size: 0.85rem; color: var(--dim); margin-bottom: 5px; display: block; }
+        input, select, button { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; margin-bottom: 15px; }
+        input:focus, select:focus { outline: none; border-color: var(--accent); }
+        button { background: var(--accent); color: white; font-weight: 600; cursor: pointer; border: none; transition: 0.2s; }
         button:hover { background: #818cf8; }
-        button.secondary { background: #2a2a4a; }
-        button.secondary:hover { background: #3a3a5a; }
+        button.secondary { background: var(--border); color: white; }
         
-        .stat-box { background: #0f0f1a; border: 1px solid #2a2a4a; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 20px; }
-        .stat-number { font-size: 3rem; font-weight: bold; color: #10b981; margin-top: 10px; }
+        /* Stats Box */
+        .stat-box { background: rgba(0,0,0,0.2); border: 1px solid var(--border); padding: 30px; border-radius: 12px; text-align: center; margin-bottom: 20px; }
+        .stat-number { font-size: 4rem; font-weight: bold; color: #10b981; margin-top: 10px; }
+
+        /* Lists */
+        .list-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; max-height: 300px; overflow-y: auto; }
+        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+        .list-item:last-child { border-bottom: none; }
+        .delete-btn { background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1.2rem; width: auto; margin: 0; padding: 0; }
         
-        .msg { text-align: center; font-weight: bold; margin-top: 10px; min-height: 20px; font-size: 0.9rem; }
+        /* Logs Table */
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th { padding: 12px; border-bottom: 2px solid var(--border); color: var(--dim); font-size: 0.8rem; text-transform: uppercase; }
+        td { padding: 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+        
+        .msg { text-align: center; font-weight: bold; margin-top: 10px; font-size: 0.9rem; min-height: 20px; }
         .success { color: #10b981; }
         .error { color: #ef4444; }
-        label { font-size: 0.85rem; color: #8888a0; margin-bottom: 4px; display: block; }
-        
-        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-        .badge { background: #ec4899; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; margin-left: 5px; }
-        
-        #songListContainer { background: #0f0f1a; border-radius: 8px; padding: 10px; max-height: 250px; overflow-y: auto; border: 1px solid #2a2a4a; margin-bottom: 20px; }
-        .song-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #2a2a4a; font-size: 0.85rem; }
-        .song-item:last-child { border-bottom: none; }
-        .delete-btn { background: none; border: none; cursor: pointer; font-size: 1.1rem; padding: 0; width: auto; margin: 0; color: #ef4444; }
-        
-        .catalog-link { text-decoration: none; background: #10b981; color: white; padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; transition: background 0.2s; display: inline-block; }
-        .catalog-link:hover { background: #059669; }
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
 <div class="container">
-    <div class="top-bar">
-        <h1>🔧 Panneau Admin</h1>
-        <button id="logoutBtn" class="secondary hidden" style="width: auto; padding: 6px 12px; font-size: 0.8rem;" onclick="logout()">Déconnexion</button>
-    </div>
-
+    <!-- LOGIN -->
     <div id="loginScreen">
+        <h1>🔧 Admin</h1>
         <label>Identifiant</label>
         <input type="text" id="adminUser" placeholder="Ex: root">
         <label>Mot de passe</label>
-        <input type="password" id="adminPass" placeholder="Entrez le mot de passe...">
+        <input type="password" id="adminPass" placeholder="••••••••">
         <button onclick="login()">Se connecter</button>
         <div id="loginMsg" class="msg error"></div>
     </div>
 
+    <!-- DASHBOARD -->
     <div id="adminScreen" class="hidden">
-        <div style="font-size: 0.9rem; color: #8888a0; margin-bottom: 20px; text-align: center;">
-            Connecté en tant que <strong id="currentUser" style="color: white;"></strong>
-            <span id="roleBadge" class="badge hidden">ROOT</span>
+        <div class="top-bar">
+            <h1>Tableau de bord</h1>
+            <div class="user-info">
+                <span id="currentUser"></span>
+                <span id="roleBadge" class="badge hidden">ROOT</span>
+                <button onclick="logout()" class="secondary" style="width: auto; padding: 6px 12px; margin: 0;">Déconnexion</button>
+            </div>
         </div>
 
-        <div class="stat-box">
-            <div style="color: #8888a0; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 1px;">Salles actives</div>
-            <div class="stat-number" id="roomCount">0</div>
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('stats')">📊 Stats</button>
+            <button class="tab-btn" onclick="switchTab('add')">➕ Ajouter</button>
+            <button class="tab-btn" onclick="switchTab('manage')">🎶 Gérer</button>
+            <button class="tab-btn hidden" id="tabBtnLogs" onclick="switchTab('logs')">🛡️ Logs</button>
+            <button class="tab-btn hidden" id="tabBtnRoot" onclick="switchTab('root')">👑 Admins</button>
         </div>
 
-        <h3>Ajouter une musique</h3>
-        <label>Titre de la chanson</label>
-        <input type="text" id="songTitle" placeholder="Ex: Bohemian Rhapsody">
-        <label>Artiste</label>
-        <input type="text" id="songArtist" placeholder="Ex: Queen">
-        <label>Décennie</label>
-        <select id="songDecade">
-            <option value="80">Années 80</option>
-            <option value="90">Années 90</option>
-            <option value="2000">Années 2000</option>
-            <option value="2010">Années 2010</option>
-        </select>
-        <label>Lien YouTube</label>
-        <input type="text" id="songUrl" placeholder="Ex: https://www.youtube.com/watch?v=fJ9rUzIMcZQ">
-        <button onclick="addSong()">Ajouter la musique</button>
-        <div id="formMsg" class="msg"></div>
-
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 30px;">
-            <h3 style="margin: 0; border: none; padding: 0;">🎶 Musiques sauvegardées</h3>
-            <!-- Le lien sera mis à jour dynamiquement par Javascript -->
-            <a href="/catalog.html" id="catalogLink" class="catalog-link">📚 Voir le catalogue</a>
+        <!-- TAB STATS -->
+        <div id="tab-stats" class="tab-content active">
+            <div class="stat-box">
+                <div style="color: var(--dim); text-transform: uppercase; letter-spacing: 1px; font-size: 0.9rem;">Salles actives en ce moment</div>
+                <div class="stat-number" id="roomCount">0</div>
+            </div>
         </div>
-        
-        <div id="songListContainer" style="margin-top: 10px;"></div>
 
-        <div id="rootSection" class="hidden" style="margin-top: 30px; border-top: 1px solid #2a2a4a; padding-top: 20px;">
-            <h3>Gérer les administrateurs (Root uniquement)</h3>
+        <!-- TAB ADD -->
+        <div id="tab-add" class="tab-content">
+            <label>Titre de la chanson</label>
+            <input type="text" id="songTitle" placeholder="Ex: Bohemian Rhapsody">
+            <label>Artiste</label>
+            <input type="text" id="songArtist" placeholder="Ex: Queen">
+            <label>Décennie</label>
+            <select id="songDecade">
+                <option value="80">Années 80</option>
+                <option value="90">Années 90</option>
+                <option value="2000">Années 2000</option>
+                <option value="2010">Années 2010</option>
+            </select>
+            <label>Lien YouTube</label>
+            <input type="text" id="songUrl" placeholder="Ex: https://www.youtube.com/watch?v=...">
+            <button onclick="addSong()">Ajouter la musique</button>
+            <div id="formMsg" class="msg"></div>
+        </div>
+
+        <!-- TAB MANAGE -->
+        <div id="tab-manage" class="tab-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <p style="color: var(--dim); font-size: 0.9rem;">Toutes les musiques de la base de données.</p>
+                <a href="#" id="catalogLink" style="color: #10b981; text-decoration: none; font-weight: bold; font-size: 0.9rem;">📚 Voir le catalogue</a>
+            </div>
+            <div id="songListContainer" class="list-box"></div>
+        </div>
+
+        <!-- TAB LOGS (Root) -->
+        <div id="tab-logs" class="tab-content">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Utilisateur</th>
+                        <th>Adresse IP</th>
+                        <th>Pays</th>
+                    </tr>
+                </thead>
+                <tbody id="logsTableBody"></tbody>
+            </table>
+        </div>
+
+        <!-- TAB ROOT (Root) -->
+        <div id="tab-root" class="tab-content">
             <label>Nouvel identifiant</label>
             <input type="text" id="newAdminUser" placeholder="Ex: mekmek">
             <label>Mot de passe</label>
@@ -106,9 +162,18 @@
     let role = localStorage.getItem('adminRole');
     let username = localStorage.getItem('adminUsername');
 
-    window.onload = () => {
-        if (token) showAdminScreen();
-    };
+    window.onload = () => { if (token) showAdminScreen(); };
+
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        
+        document.getElementById(`tab-${tabId}`).classList.add('active');
+        event.currentTarget.classList.add('active');
+
+        if (tabId === 'manage') loadSongs();
+        if (tabId === 'logs') loadLogs();
+    }
 
     async function login() {
         const user = document.getElementById('adminUser').value.trim();
@@ -144,26 +209,22 @@
     function showAdminScreen() {
         document.getElementById('loginScreen').classList.add('hidden');
         document.getElementById('adminScreen').classList.remove('hidden');
-        document.getElementById('logoutBtn').classList.remove('hidden');
         document.getElementById('currentUser').textContent = username;
-
-        // 👇 LA LIGNE MAGIQUE : On met le token dans l'URL du bouton catalogue
         document.getElementById('catalogLink').href = `/catalog.html?token=${token}`;
-        
+
         if (role === 'root') {
             document.getElementById('roleBadge').classList.remove('hidden');
-            document.getElementById('rootSection').classList.remove('hidden');
+            document.getElementById('tabBtnLogs').classList.remove('hidden');
+            document.getElementById('tabBtnRoot').classList.remove('hidden');
         }
 
         updateRoomCount();
         setInterval(updateRoomCount, 5000);
-        loadSongs();
     }
 
     async function updateRoomCount() {
         const res = await fetch('/api/admin/stats', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': token }
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
         });
         if (res.ok) {
             const data = await res.json();
@@ -181,8 +242,7 @@
         if (!title || !artist || !youtubeUrl) { msgDiv.textContent = "Remplis tous les champs !"; msgDiv.className = "msg error"; return; }
 
         const res = await fetch('/api/admin/add-song', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': token },
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
             body: JSON.stringify({ title, artist, decade, youtubeUrl })
         });
         const data = await res.json();
@@ -190,43 +250,28 @@
         if (res.ok) {
             msgDiv.textContent = "✅ " + data.message;
             msgDiv.className = "msg success";
-            document.getElementById('songTitle').value = '';
-            document.getElementById('songArtist').value = '';
-            document.getElementById('songUrl').value = '';
-            loadSongs();
+            document.getElementById('songTitle').value = ''; document.getElementById('songArtist').value = ''; document.getElementById('songUrl').value = '';
         } else { msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; }
     }
 
     async function loadSongs() {
         const res = await fetch('/api/admin/list-songs', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': token }
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
         });
         if (res.ok) {
             const songs = await res.json();
             const container = document.getElementById('songListContainer');
             container.innerHTML = '';
-            
-            if (songs.length === 0) {
-                container.innerHTML = '<p style="text-align: center; color: #8888a0;">Aucune musique.</p>';
-                return;
-            }
+            if (songs.length === 0) { container.innerHTML = '<p style="padding: 15px; text-align: center; color: #8888a0;">Aucune musique.</p>'; return; }
 
             songs.forEach(song => {
                 const div = document.createElement('div');
-                div.className = "song-item";
-                div.innerHTML = `
-                    <div>
-                        <strong>${song.title}</strong> - ${song.artist} 
-                        <span style="color: #6366f1; font-size: 0.75rem; margin-left: 5px;">[Années ${song.decade}]</span>
-                    </div>
-                `;
+                div.className = "list-item";
+                div.innerHTML = `<div><strong>${song.title}</strong> - ${song.artist} <span style="color: var(--accent); font-size: 0.75rem; margin-left: 5px;">[Années ${song.decade}]</span></div>`;
                 const btn = document.createElement('button');
-                btn.textContent = '🗑️';
-                btn.className = "delete-btn";
+                btn.innerHTML = '🗑️'; btn.className = "delete-btn";
                 btn.onclick = () => deleteSong(song._id);
-                div.appendChild(btn);
-                container.appendChild(div);
+                div.appendChild(btn); container.appendChild(div);
             });
         }
     }
@@ -234,32 +279,47 @@
     async function deleteSong(songId) {
         if (!confirm("Supprimer cette musique ?")) return;
         const res = await fetch('/api/admin/delete-song', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': token },
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
             body: JSON.stringify({ songId })
         });
         if (res.ok) loadSongs();
     }
 
+    // --- LOGS FONCTION ---
+    async function loadLogs() {
+        const res = await fetch('/api/admin/logs', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
+        });
+        if (res.ok) {
+            const logs = await res.json();
+            const tbody = document.getElementById('logsTableBody');
+            tbody.innerHTML = '';
+            logs.forEach(log => {
+                const tr = document.createElement('tr');
+                const date = new Date(log.date).toLocaleString('fr-FR');
+                tr.innerHTML = `<td>${date}</td><td><strong>${log.username}</strong></td><td>${log.ip}</td><td>${log.country}</td>`;
+                tbody.appendChild(tr);
+            });
+        }
+    }
+
+    // --- ROOT FONCTION ---
     async function createAdmin() {
         const newUser = document.getElementById('newAdminUser').value.trim();
         const newPass = document.getElementById('newAdminPass').value;
         const msgDiv = document.getElementById('rootMsg');
 
-        if (!newUser || !newPass) { msgDiv.textContent = "Remplis tous les champs !"; msgDiv.className = "msg error"; return; }
+        if (!newUser || !newPass) { msgDiv.textContent = "Remplis les champs !"; msgDiv.className = "msg error"; return; }
 
         const res = await fetch('/api/admin/create-user', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': token },
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
             body: JSON.stringify({ newUsername: newUser, newPassword: newPass })
         });
         const data = await res.json();
         
         if (res.ok) {
-            msgDiv.textContent = "✅ " + data.message;
-            msgDiv.className = "msg success";
-            document.getElementById('newAdminUser').value = '';
-            document.getElementById('newAdminPass').value = '';
+            msgDiv.textContent = "✅ " + data.message; msgDiv.className = "msg success";
+            document.getElementById('newAdminUser').value = ''; document.getElementById('newAdminPass').value = '';
         } else { msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; }
     }
 </script>
