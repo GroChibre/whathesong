@@ -16,7 +16,7 @@ app.use(express.static(path.join(__dirname, 'Public')));
 const MONGO_URI = process.env.MONGODB_URI;
 
 mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS: 30000 })
-.then(() => console.log("✅ Connecté à MongoDB"))
+.then(() => console.log("✅ WhatheSong connecté à MongoDB"))
 .catch(err => console.error("❌ Erreur MongoDB:", err));
 
 // --- SCHÉMAS ---
@@ -35,18 +35,20 @@ const Session = mongoose.model('Session', SessionSchema);
 const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, date: { type: Date, default: Date.now } });
 const Log = mongoose.model('Log', LogSchema);
 
-// 👇 Nouveau schéma pour l'historique
-const HistorySchema = new mongoose.Schema({ 
-    date: { type: Date, default: Date.now }, 
-    category: String, 
-    winner: String, 
-    scores: Array 
-});
+const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
 const History = mongoose.model('History', HistorySchema);
 
 async function initDB() {
     if (await Admin.countDocuments() === 0) await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
     if (await Category.countDocuments() === 0) await Category.create({ name: "Général" });
+    if (await Song.countDocuments() === 0) {
+        await Song.insertMany([
+            { title: 'Take On Me', artist: 'a-ha', category: 'Général', youtubeId: 'djV11Xbc914', startAt: 15 },
+            { title: '...Baby One More Time', artist: 'Britney Spears', category: 'Général', youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
+            { title: 'Seven Nation Army', artist: 'The White Stripes', category: 'Général', youtubeId: '0J2QdDbelmY', startAt: 10 },
+            { title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', category: 'Général', youtubeId: 'OPf0YbXqDm0', startAt: 25 }
+        ]);
+    }
 }
 mongoose.connection.once('open', initDB);
 
@@ -79,8 +81,6 @@ app.post('/api/admin/login', async (req, res) => {
 });
 
 app.post('/api/admin/stats', authenticate, (req, res) => res.json({ rooms: rooms.size }));
-
-// Catégories (Publiques pour le jeu, modifiables par Admin)
 app.get('/api/categories', async (req, res) => res.json(await Category.find()));
 app.post('/api/admin/add-category', authenticate, async (req, res) => {
     if (!req.body.name) return res.status(400).json({ error: 'Nom requis' });
@@ -88,7 +88,6 @@ app.post('/api/admin/add-category', authenticate, async (req, res) => {
     res.json({ success: true });
 });
 
-// Chansons
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
     const { title, artist, category, youtubeUrl, startAt } = req.body;
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
@@ -98,12 +97,23 @@ app.post('/api/admin/add-song', authenticate, async (req, res) => {
         res.json({ success: true, message: 'Chanson ajoutée !' });
     } catch (e) { res.status(500).json({ error: 'Erreur' }); }
 });
+
+// 👇 NOUVELLE ROUTE : Modifier une chanson
+app.post('/api/admin/edit-song', authenticate, async (req, res) => {
+    const { songId, title, artist, category, youtubeUrl, startAt } = req.body;
+    const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+    if (!match || match[2].length !== 11) return res.status(400).json({ error: 'Lien invalide' });
+    try {
+        await Song.findByIdAndUpdate(songId, { title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 });
+        res.json({ success: true, message: 'Chanson modifiée !' });
+    } catch (e) { res.status(500).json({ error: 'Erreur' }); }
+});
+
 app.post('/api/admin/list-songs', authenticate, async (req, res) => res.json(await Song.find()));
 app.post('/api/admin/delete-song', authenticate, async (req, res) => {
     try { await Song.findByIdAndDelete(req.body.songId); res.json({ success: true }); } catch (e) { res.status(500).json({ error: 'Erreur' }); }
 });
 
-// Admins
 app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => {
     if (await Admin.findOne({ username: req.body.newUsername })) return res.status(400).json({ error: 'Existe déjà.' });
     await Admin.create({ username: req.body.newUsername, password: bcrypt.hashSync(req.body.newPassword, 10), role: "admin" });
@@ -121,19 +131,15 @@ app.post('/api/admin/delete-admin', authenticate, isRoot, async (req, res) => {
     await Admin.findOneAndDelete({ username: req.body.targetUsername }); res.json({ success: true });
 });
 
-// Logs & Historique
 app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(await Log.find().sort({ date: -1 }).limit(50)));
 app.post('/api/admin/history', authenticate, isRoot, async (req, res) => res.json(await History.find().sort({ date: -1 }).limit(50)));
 
 
-// --- LOGIQUE DU JEU (SOCKET.IO) ---
+// --- LOGIQUE DU JEU ---
 io.on('connection', (socket) => {
   socket.on('createRoom', ({ playerName, avatar, category, duration, mode }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-    rooms.set(roomId, { 
-        players: new Map(), currentSong: null, usedSongIds: new Set(), 
-        category, duration: duration || 20, mode: mode || 'normal', playerProgress: {} 
-    });
+    rooms.set(roomId, { players: new Map(), currentSong: null, usedSongIds: new Set(), category: category || 'Général', duration: duration || 20, mode: mode || 'normal', playerProgress: {}, readyPlayers: new Set() });
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, avatar, score: 0 });
     socket.join(roomId);
@@ -149,7 +155,6 @@ io.on('connection', (socket) => {
     socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), category: room.category, mode: room.mode });
   });
 
-  // 👇 CHAT EN DIRECT 👇
   socket.on('sendMessage', ({ roomId, message }) => {
     const room = rooms.get(roomId);
     if (!room) return;
@@ -160,6 +165,7 @@ io.on('connection', (socket) => {
   socket.on('startNewSong', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
+    
     const allSongs = await Song.find({ category: room.category });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
     
@@ -173,6 +179,8 @@ io.on('connection', (socket) => {
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
     room.playerProgress = {};
+    room.readyPlayers.clear(); 
+    room.songStartTime = Date.now(); // 👈 On note l'heure de départ pour le bonus
 
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration });
   });
@@ -196,23 +204,30 @@ io.on('connection', (socket) => {
 
     let pointsGagnes = 0;
     
-    // Mode Quitte ou Double
     if (room.mode === 'double') {
         if (titleIsCorrect && artistIsCorrect && !progress.title && !progress.artist) {
             pointsGagnes = 40; progress.title = true; progress.artist = true;
-        } else if (gTitle || gArtist) { // S'il tente et a faux
+        } else if (gTitle || gArtist) { 
             pointsGagnes = -10;
         }
     } else {
-        // Mode Normal
         if (titleIsCorrect && !progress.title) { progress.title = true; pointsGagnes += 10; }
         if (artistIsCorrect && !progress.artist) { progress.artist = true; pointsGagnes += 10; }
         if (progress.title && progress.artist && progress.total < 30 && pointsGagnes > 0) { pointsGagnes += 10; }
     }
 
-    // Mode Mort Subite
     if (room.mode === 'subite' && pointsGagnes === 0 && (gTitle || gArtist)) {
         progress.eliminated = true;
+    }
+
+    // 👇 CALCUL DU BONUS DE RAPIDITÉ
+    let speedBonus = 0;
+    if (pointsGagnes > 0 && room.songStartTime) {
+        const timeElapsed = (Date.now() - room.songStartTime) / 1000;
+        if (timeElapsed <= 5) speedBonus = 5;
+        else if (timeElapsed <= 10) speedBonus = 3;
+        else if (timeElapsed <= 15) speedBonus = 1;
+        pointsGagnes += speedBonus;
     }
 
     if (pointsGagnes !== 0) {
@@ -222,7 +237,21 @@ io.on('connection', (socket) => {
         io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
     }
 
-    socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total, eliminated: progress.eliminated });
+    socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total, eliminated: progress.eliminated, speedBonus });
+  });
+
+  // 👇 LOGIQUE DU BOUTON "PRÊT"
+  socket.on('playerReady', (roomId) => {
+    const room = rooms.get(roomId);
+    if (!room) return;
+    room.readyPlayers.add(socket.id);
+    io.to(roomId).emit('readyCount', room.readyPlayers.size);
+
+    if (room.readyPlayers.size === room.players.size) {
+        // Tout le monde est prêt, on lance la suite !
+        io.to(roomId).emit('allReady');
+        room.readyPlayers.clear();
+    }
   });
 
   socket.on('revealAnswer', (roomId) => {
@@ -252,5 +281,5 @@ function getPlayersList(roomId) {
 
 const PORT = process.env.PORT || 3000;
 mongoose.connection.on('connected', () => {
-    server.listen(PORT, '0.0.0.0', () => console.log(`Serveur sur le port ${PORT}`));
+    server.listen(PORT, '0.0.0.0', () => console.log(`WhatheSong en écoute sur le port ${PORT}`));
 });
