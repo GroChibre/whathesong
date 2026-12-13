@@ -38,9 +38,10 @@
         .game-area { text-align: center; }
         #songStatus { font-size: 1.2rem; min-height: 40px; margin: 16px 0; font-weight: 500; }
         
-        /* Nouveau style pour le formulaire de réponse */
+        /* Formulaire de réponse */
         .answer-zone { background: #0f0f1a; padding: 20px; border-radius: 12px; border: 1px solid #2a2a4a; margin-bottom: 15px; text-align: left; }
         .answer-zone input { margin-bottom: 10px; }
+        .answer-zone input:disabled { background: #1a1a2e; color: #8888a0; border-color: #2a2a4a; }
         
         #revealBtn { background: #ef4444; }
         #revealBtn:hover:not(:disabled) { background: #f87171; }
@@ -183,21 +184,32 @@
         setTimeout(() => { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, duration * 1000);
     });
 
+    // 👇 GESTION DE LA RÉPONSE (Avec droit à l'erreur)
     socket.on('answerResult', ({ points, titleOk, artistOk }) => {
-        $('guessTitle').disabled = true;
-        $('guessArtist').disabled = true;
-        $('submitAnswerBtn').disabled = true;
-        
-        if (points === 30) {
-            $('submitAnswerBtn').textContent = '🌟 PARFAIT ! +30 points';
-            $('submitAnswerBtn').style.background = '#10b981';
-        } else if (points === 10) {
-            const what = titleOk ? 'Titre' : 'Artiste';
-            $('submitAnswerBtn').textContent = `✅ ${what} trouvé ! +10 points`;
-            $('submitAnswerBtn').style.background = '#f59e0b';
+        if (points > 0) {
+            // ✅ BONNE RÉPONSE : On bloque tout
+            $('guessTitle').disabled = true;
+            $('guessArtist').disabled = true;
+            $('submitAnswerBtn').disabled = true;
+            
+            if (points === 30) {
+                $('submitAnswerBtn').textContent = '🌟 PARFAIT ! +30 points';
+                $('submitAnswerBtn').style.background = '#10b981'; // Vert
+            } else {
+                const what = titleOk ? 'Titre' : 'Artiste';
+                $('submitAnswerBtn').textContent = `✅ ${what} trouvé ! +10 points`;
+                $('submitAnswerBtn').style.background = '#f59e0b'; // Orange
+            }
         } else {
-            $('submitAnswerBtn').textContent = '❌ Raté...';
-            $('submitAnswerBtn').style.background = '#ef4444';
+            // ❌ MAUVAISE RÉPONSE : On laisse les champs actifs pour réessayer
+            $('submitAnswerBtn').textContent = '❌ Raté, réessaie !';
+            $('submitAnswerBtn').style.background = '#ef4444'; // Rouge
+            
+            // Après 1,5 seconde, on remet le bouton en mode normal
+            setTimeout(() => {
+                $('submitAnswerBtn').textContent = '✅ Valider mes réponses';
+                $('submitAnswerBtn').style.background = '#6366f1'; // Bleu
+            }, 1500);
         }
     });
 
