@@ -9,7 +9,6 @@
         .container { width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
         .hidden { display: none !important; }
         
-        /* En-tête avec bouton Admin */
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
         .header h1 { margin: 0; font-size: 1.6rem; }
         .admin-link { text-decoration: none; font-size: 1.4rem; color: #2a2a4a; transition: color 0.2s, transform 0.2s; cursor: pointer; }
@@ -38,20 +37,20 @@
         
         .game-area { text-align: center; }
         #songStatus { font-size: 1.2rem; min-height: 40px; margin: 16px 0; font-weight: 500; }
-        #buzzBtn { background: #ec4899; font-size: 1.3rem; padding: 20px; }
-        #buzzBtn:hover:not(:disabled) { background: #f472b6; }
+        
+        /* Nouveau style pour le formulaire de réponse */
+        .answer-zone { background: #0f0f1a; padding: 20px; border-radius: 12px; border: 1px solid #2a2a4a; margin-bottom: 15px; text-align: left; }
+        .answer-zone input { margin-bottom: 10px; }
+        
         #revealBtn { background: #ef4444; }
         #revealBtn:hover:not(:disabled) { background: #f87171; }
         
-        /* Style pour les menus de création/rejoindre */
         .create-zone { background: #0f0f1a; padding: 16px; border-radius: 8px; border: 1px solid #2a2a4a; margin-bottom: 20px; }
         .create-zone h3 { margin: 0 0 10px 0; font-size: 1rem; color: #8888a0; text-transform: uppercase; }
     </style>
 </head>
 <body>
 <div class="container">
-    
-    <!-- En-tête avec le bouton caché vers l'admin -->
     <div class="header">
         <h1>🎵 Blind Test</h1>
         <a href="/admin.html" class="admin-link" title="Panneau d'administration">⚙️</a>
@@ -62,7 +61,6 @@
         <div class="form-group">
             <input type="text" id="playerName" placeholder="Ton pseudo" maxlength="15">
         </div>
-        
         <div class="create-zone">
             <h3>Créer une nouvelle partie</h3>
             <select id="setupDecadeSelect" style="margin-bottom: 10px;">
@@ -73,13 +71,11 @@
             </select>
             <button id="createRoomBtn">Créer la salle</button>
         </div>
-
         <div class="create-zone" style="background: transparent; border: none; padding: 0;">
             <h3>Rejoindre une partie</h3>
             <input type="text" id="roomCodeInput" placeholder="Code de la salle (ex: AB12CD)" style="text-transform: uppercase; margin-bottom: 10px;">
             <button id="joinRoomBtn" class="secondary">Rejoindre</button>
         </div>
-        
         <p id="errorMsg" style="color: #ef4444; text-align: center; margin-top: 10px; font-size: 0.9rem; min-height: 20px;"></p>
     </div>
 
@@ -94,15 +90,22 @@
         
         <div class="game-area">
             <div id="songStatus">En attente de la première chanson...</div>
-            <div id="player" style="display:none;"></div> <!-- Lecteur YouTube caché -->
+            <div id="player" style="display:none;"></div>
             
+            <!-- Formulaire de réponse -->
+            <div class="answer-zone" id="answerZone" style="display: none;">
+                <label style="font-size: 0.85rem; color: #8888a0; margin-bottom: 5px; display: block;">Titre de la chanson</label>
+                <input type="text" id="guessTitle" placeholder="Quel est le titre ?">
+                <label style="font-size: 0.85rem; color: #8888a0; margin-bottom: 5px; display: block;">Artiste / Groupe</label>
+                <input type="text" id="guessArtist" placeholder="Quel est l'artiste ?">
+                <button id="submitAnswerBtn" style="margin-top: 5px;">✅ Valider mes réponses</button>
+            </div>
+
             <div class="actions" style="margin-bottom: 10px;">
                 <button id="nextSongBtn" class="full" style="padding: 16px; font-size: 1.1rem;">▶ Lancer la chanson</button>
             </div>
-
             <div class="actions">
-                <button id="buzzBtn" disabled>🔔 BUZZER</button>
-                <button id="revealBtn" class="secondary">Passer / Révéler</button>
+                <button id="revealBtn" class="secondary full">Révéler la réponse</button>
             </div>
         </div>
     </div>
@@ -111,32 +114,14 @@
 <script src="/socket.io/socket.io.js"></script>
 <script>
     const socket = io();
-
-    // --- Éléments de l'interface ---
-    const loginScreen = document.getElementById('loginScreen');
-    const gameScreen = document.getElementById('gameScreen');
-    const playerNameInput = document.getElementById('playerName');
-    const roomCodeInput = document.getElementById('roomCodeInput');
-    const setupDecadeSelect = document.getElementById('setupDecadeSelect');
-    const createRoomBtn = document.getElementById('createRoomBtn');
-    const joinRoomBtn = document.getElementById('joinRoomBtn');
-    const errorMsg = document.getElementById('errorMsg');
-    
-    const currentRoomIdSpan = document.getElementById('currentRoomId');
-    const decadeDisplay = document.getElementById('decadeDisplay');
-    const playerListUl = document.getElementById('playerList');
-    
-    const songStatus = document.getElementById('songStatus');
-    const nextSongBtn = document.getElementById('nextSongBtn');
-    const buzzBtn = document.getElementById('buzzBtn');
-    const revealBtn = document.getElementById('revealBtn');
+    const $ = id => document.getElementById(id);
 
     let currentRoomId = null;
     let playerName = '';
     let ytPlayer = null;
     let ytReady = false;
 
-    // --- Chargement de l'API YouTube ---
+    // --- YouTube ---
     const tag = document.createElement('script');
     tag.src = "https://www.youtube.com/iframe_api";
     document.head.appendChild(tag);
@@ -147,131 +132,126 @@
             playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, rel: 0 },
             events: {
                 'onReady': () => { ytReady = true; },
-                'onError': () => { songStatus.textContent = '⚠️ Vidéo indisponible. Passez à la suivante.'; }
+                'onError': () => { $('songStatus').textContent = '⚠️ Vidéo indisponible.'; }
             }
         });
     };
 
     // --- Connexion ---
-    createRoomBtn.onclick = () => {
-        playerName = playerNameInput.value.trim();
-        const decade = setupDecadeSelect.value;
-        if (!playerName) { errorMsg.textContent = 'Choisis un pseudo.'; return; }
-        socket.emit('createRoom', { playerName, decade });
+    $('createRoomBtn').onclick = () => {
+        playerName = $('playerName').value.trim();
+        if (!playerName) return $('errorMsg').textContent = 'Choisis un pseudo.';
+        socket.emit('createRoom', { playerName, decade: $('setupDecadeSelect').value });
     };
 
-    joinRoomBtn.onclick = () => {
-        playerName = playerNameInput.value.trim();
-        const roomId = roomCodeInput.value.trim().toUpperCase();
-        if (!playerName || !roomId) { errorMsg.textContent = 'Pseudo et code de salle requis.'; return; }
+    $('joinRoomBtn').onclick = () => {
+        playerName = $('playerName').value.trim();
+        const roomId = $('roomCodeInput').value.trim().toUpperCase();
+        if (!playerName || !roomId) return $('errorMsg').textContent = 'Pseudo et code requis.';
         socket.emit('joinRoom', { roomId, playerName });
     };
 
-    // --- Réception des événements du serveur ---
+    // --- Réception Serveur ---
     socket.on('roomCreated', ({ roomId, players, decade }) => {
-        currentRoomId = roomId;
-        currentRoomIdSpan.textContent = roomId;
-        decadeDisplay.textContent = `Années ${decade}`;
-        updatePlayerList(players);
-        showGameScreen();
+        currentRoomId = roomId; $('currentRoomId').textContent = roomId; $('decadeDisplay').textContent = `Années ${decade}`;
+        updatePlayerList(players); showGameScreen();
     });
 
     socket.on('roomJoined', ({ roomId, players, decade }) => {
-        currentRoomId = roomId;
-        currentRoomIdSpan.textContent = roomId;
-        decadeDisplay.textContent = `Années ${decade}`;
-        updatePlayerList(players);
-        showGameScreen();
+        currentRoomId = roomId; $('currentRoomId').textContent = roomId; $('decadeDisplay').textContent = `Années ${decade}`;
+        updatePlayerList(players); showGameScreen();
     });
 
-    socket.on('playerListUpdated', (players) => {
-        updatePlayerList(players);
-    });
+    socket.on('playerListUpdated', updatePlayerList);
 
     socket.on('newSong', ({ youtubeId, startAt, duration }) => {
-        if (!ytReady) {
-            songStatus.textContent = 'Lecteur YouTube en cours de chargement...';
-            return;
-        }
-        songStatus.textContent = '🎧 À vous de jouer !';
-        buzzBtn.disabled = false;
-        revealBtn.disabled = false;
+        if (!ytReady) return $('songStatus').textContent = 'Lecteur YouTube en cours de chargement...';
+        
+        $('songStatus').textContent = '🎧 À vous de jouer ! (Titre + Artiste = 30pts, 1 seul = 10pts)';
+        $('answerZone').style.display = 'block';
+        $('guessTitle').value = '';
+        $('guessArtist').value = '';
+        $('guessTitle').disabled = false;
+        $('guessArtist').disabled = false;
+        $('submitAnswerBtn').disabled = false;
+        $('submitAnswerBtn').textContent = '✅ Valider mes réponses';
+        $('submitAnswerBtn').style.background = '#6366f1';
+        
+        $('revealBtn').disabled = false;
         ytPlayer.loadVideoById({ videoId: youtubeId, startSeconds: startAt });
         
-        setTimeout(() => {
-            if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
-        }, duration * 1000);
+        setTimeout(() => { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, duration * 1000);
     });
 
-    socket.on('playerBuzzed', (buzzedPlayerName) => {
-        songStatus.textContent = `🔔 ${buzzedPlayerName} a buzzé !`;
-        buzzBtn.disabled = true;
-    });
-
-    // --- Gestion du Buzz ---
-    buzzBtn.onclick = () => {
-        socket.emit('buzz', { roomId: currentRoomId });
-        buzzBtn.disabled = true;
+    socket.on('answerResult', ({ points, titleOk, artistOk }) => {
+        $('guessTitle').disabled = true;
+        $('guessArtist').disabled = true;
+        $('submitAnswerBtn').disabled = true;
         
-        // On demande le TITRE ou l'ARTISTE
-        setTimeout(() => {
-            const answer = prompt("Quel est le TITRE ou l'ARTISTE de la chanson ?");
-            if (answer) {
-                socket.emit('submitAnswer', { roomId: currentRoomId, answer });
-            }
-        }, 100);
-    };
-
-    socket.on('songRevealed', ({ correct, song, playerName: buzzedBy, players }) => {
-        let message = `C'était : "${song.title}" par ${song.artist}.`;
-        if (correct === true) {
-            message = `✅ Bravo ${buzzedBy} ! ${message}`;
-        } else if (correct === false) {
-            message = `❌ Mauvaise réponse de ${buzzedBy}. ${message}`;
+        if (points === 30) {
+            $('submitAnswerBtn').textContent = '🌟 PARFAIT ! +30 points';
+            $('submitAnswerBtn').style.background = '#10b981';
+        } else if (points === 10) {
+            const what = titleOk ? 'Titre' : 'Artiste';
+            $('submitAnswerBtn').textContent = `✅ ${what} trouvé ! +10 points`;
+            $('submitAnswerBtn').style.background = '#f59e0b';
+        } else {
+            $('submitAnswerBtn').textContent = '❌ Raté...';
+            $('submitAnswerBtn').style.background = '#ef4444';
         }
-        songStatus.textContent = message;
+    });
+
+    socket.on('songRevealed', ({ song, players }) => {
+        $('songStatus').innerHTML = `C'était : <strong>${song.title}</strong> par <strong>${song.artist}</strong>`;
+        $('answerZone').style.display = 'none';
+        $('revealBtn').disabled = true;
         updatePlayerList(players);
-        buzzBtn.disabled = true;
-        revealBtn.disabled = true;
     });
 
     socket.on('gameOver', (msg) => {
-        songStatus.textContent = msg;
-        nextSongBtn.disabled = true;
-        buzzBtn.disabled = true;
-        revealBtn.disabled = true;
+        $('songStatus').textContent = msg;
+        $('nextSongBtn').disabled = true;
+        $('revealBtn').disabled = true;
+        $('answerZone').style.display = 'none';
     });
 
-    socket.on('errorMsg', (msg) => {
-        errorMsg.textContent = msg;
-    });
+    socket.on('errorMsg', msg => $('errorMsg').textContent = msg);
 
-    // --- Boutons du jeu ---
-    nextSongBtn.onclick = () => {
+    // --- Boutons ---
+    $('nextSongBtn').onclick = () => {
         socket.emit('startNewSong', currentRoomId);
-        songStatus.textContent = 'Chargement de la chanson...';
-        buzzBtn.disabled = true;
-        revealBtn.disabled = false;
+        $('songStatus').textContent = 'Chargement...';
+        $('answerZone').style.display = 'none';
+        $('revealBtn').disabled = true;
     };
 
-    revealBtn.onclick = () => {
+    $('submitAnswerBtn').onclick = () => {
+        const titleGuess = $('guessTitle').value.trim();
+        const artistGuess = $('guessArtist').value.trim();
+        if (!titleGuess && !artistGuess) return alert("Remplis au moins un champ !");
+        socket.emit('submitAnswer', { roomId: currentRoomId, titleGuess, artistGuess });
+    };
+
+    $('revealBtn').onclick = () => {
         socket.emit('revealAnswer', currentRoomId);
+        $('songStatus').textContent = 'Révélation...';
+        $('answerZone').style.display = 'none';
     };
 
-    // --- Fonctions utilitaires ---
+    // --- Utils ---
     function updatePlayerList(players) {
-        playerListUl.innerHTML = '';
+        $('playerList').innerHTML = '';
         players.forEach(p => {
             const li = document.createElement('li');
             li.innerHTML = `<span>${p.name}</span><span class="score">${p.score} pts</span>`;
-            playerListUl.appendChild(li);
+            $('playerList').appendChild(li);
         });
     }
 
     function showGameScreen() {
-        loginScreen.classList.add('hidden');
-        gameScreen.classList.remove('hidden');
-        errorMsg.textContent = '';
+        $('loginScreen').classList.add('hidden');
+        $('gameScreen').classList.remove('hidden');
+        $('errorMsg').textContent = '';
     }
 </script>
 </body>
