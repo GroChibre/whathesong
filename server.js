@@ -30,9 +30,7 @@ const LogSchema = new mongoose.Schema({ username: String, ip: String, country: S
 const Log = mongoose.model('Log', LogSchema);
 
 async function initDB() {
-    if (await Admin.countDocuments() === 0) {
-        await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
-    }
+    if (await Admin.countDocuments() === 0) await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
     if (await Song.countDocuments() === 0) {
         await Song.insertMany([
             { title: 'Take On Me', artist: 'a-ha', decade: '80', youtubeId: 'djV11Xbc914', startAt: 15 },
@@ -61,7 +59,6 @@ app.post('/api/admin/login', async (req, res) => {
     const { username, password } = req.body;
     const user = await Admin.findOne({ username });
     if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: 'Identifiants incorrects.' });
-    
     let ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
     if (ip && ip.includes(',')) ip = ip.split(',')[0].trim();
     if (ip === '::1' || ip === '127.0.0.1') ip = 'Localhost';
@@ -73,7 +70,6 @@ app.post('/api/admin/login', async (req, res) => {
             country = geoData.country_name || 'Inconnu';
         } else { country = 'Local (Test)'; }
     } catch (e) {}
-
     await Log.create({ username: user.username, ip, country });
     const token = crypto.randomBytes(16).toString('hex');
     await Session.create({ token, username: user.username, role: user.role });
@@ -105,13 +101,14 @@ app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(a
 
 // --- LOGIQUE DU JEU ---
 io.on('connection', (socket) => {
-  socket.on('createRoom', ({ playerName, decade }) => {
+  socket.on('createRoom', ({ playerName, decade, duration }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-    rooms.set(roomId, { players: new Map(), currentSong: null, usedSongIds: new Set(), decade, playerProgress: {} });
+    // 👇 On enregistre la durée choisie (par défaut 20s si erreur)
+    rooms.set(roomId, { players: new Map(), currentSong: null, usedSongIds: new Set(), decade, duration: duration || 20, playerProgress: {} });
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
-    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), decade: room.decade });
+    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), decade: room.decade, duration: room.duration });
   });
 
   socket.on('joinRoom', ({ roomId, playerName }) => {
@@ -120,7 +117,7 @@ io.on('connection', (socket) => {
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade });
+    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade, duration: room.duration });
   });
 
   socket.on('startNewSong', async (roomId) => {
@@ -133,54 +130,36 @@ io.on('connection', (socket) => {
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
-    room.playerProgress = {}; // On réinitialise la progression pour cette chanson
+    room.playerProgress = {};
 
-    io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: 20 });
+    io.to(roomId).emit('newSong', { 
+        youtubeId: song.youtubeId, 
+        startAt: song.startAt, 
+        duration: room.duration // 👈 On envoie la durée choisie
+    });
   });
 
-  // 👇 LOGIQUE DE VALIDATION (Droit à l'erreur + Trouver les 2 séparément)
   socket.on('submitAnswer', ({ roomId, titleGuess, artistGuess }) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
-
     const player = room.players.get(socket.id);
     if (!player) return;
 
-    // Récupérer la progression du joueur pour cette chanson
     let progress = room.playerProgress[socket.id] || { title: false, artist: false, total: 0 };
-    
-    // Si le joueur a déjà tout trouvé (30 points), on ignore
     if (progress.total >= 30) return;
 
     const actualTitle = room.currentSong.title.toLowerCase().trim();
     const actualArtist = room.currentSong.artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
-
     const gTitle = titleGuess ? titleGuess.toLowerCase().trim() : "";
     const gArtist = artistGuess ? artistGuess.toLowerCase().trim() : "";
 
-    // On vérifie si ce qu'il vient de taper est juste
     const titleIsCorrect = gTitle.length > 1 && (gTitle === actualTitle || actualTitle.includes(gTitle));
     const artistIsCorrect = gArtist.length > 1 && (gArtist === actualArtist || actualArtist.includes(gArtist));
 
     let pointsGagnes = 0;
-    
-    // S'il n'avait pas le titre et qu'il le trouve maintenant
-    if (titleIsCorrect && !progress.title) {
-        progress.title = true;
-        pointsGagnes += 10;
-    }
-    // S'il n'avait pas l'artiste et qu'il le trouve maintenant
-    if (artistIsCorrect && !progress.artist) {
-        progress.artist = true;
-        pointsGagnes += 10;
-    }
-
-    // Si en trouvant ça, il a maintenant les deux, on lui donne le bonus de 10
-    if (progress.title && progress.artist && progress.total < 30 && pointsGagnes > 0) {
-        // S'il avait déjà 10 (ex: titre) et qu'il vient de trouver l'artiste
-        // Ou s'il vient de trouver les deux d'un coup
-        pointsGagnes += 10; 
-    }
+    if (titleIsCorrect && !progress.title) { progress.title = true; pointsGagnes += 10; }
+    if (artistIsCorrect && !progress.artist) { progress.artist = true; pointsGagnes += 10; }
+    if (progress.title && progress.artist && progress.total < 30 && pointsGagnes > 0) { pointsGagnes += 10; }
 
     if (pointsGagnes > 0) {
         player.score += pointsGagnes;
@@ -189,18 +168,13 @@ io.on('connection', (socket) => {
         io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
     }
 
-    // On renvoie l'état actuel de sa progression au joueur
-    socket.emit('answerResult', { 
-        pointsGagnes, 
-        titleFound: progress.title, 
-        artistFound: progress.artist,
-        total: progress.total
-    });
+    socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total });
   });
 
   socket.on('revealAnswer', (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
+    // 👇 On renvoie l'ID YouTube en plus pour afficher la cover
     io.to(roomId).emit('songRevealed', { song: room.currentSong, players: getPlayersList(roomId) });
     room.currentSong = null;
   });
