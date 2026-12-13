@@ -9,7 +9,7 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'Public')));
 
-// 🎵 LA PLAYLIST (J'ai mis des exemples pour chaque décennie)
+// 🎵 LA PLAYLIST
 const SONGS = [
   // --- ANNÉES 80 ---
   { id: '80_1', title: 'Take On Me', artist: 'a-ha', decade: '80', youtubeId: 'djV11Xbc914', startAt: 15 },
@@ -30,30 +30,32 @@ const SONGS = [
   { id: '10_1', title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', decade: '2010', youtubeId: 'OPf0YbXqDm0', startAt: 25 },
   { id: '10_2', title: 'Get Lucky', artist: 'Daft Punk', decade: '2010', youtubeId: '5NV6Rdv1a3I', startAt: 20 },
   { id: '10_3', title: 'Shape of You', artist: 'Ed Sheeran', decade: '2010', youtubeId: 'JGwWNGJdvx8', startAt: 25 },
-  
-  // 👇 AJOUTE TES CHANSONS ICI EN RESPECTANT LE FORMAT 👇
 ];
 
 const rooms = new Map();
 
 io.on('connection', (socket) => {
-  console.log('Nouveau joueur connecté:', socket.id);
+  console.log('Joueur connecté:', socket.id);
 
-  socket.on('createRoom', ({ playerName }) => {
+  // --- Créer une salle (avec choix de la décennie) ---
+  socket.on('createRoom', ({ playerName, decade }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
     rooms.set(roomId, {
       players: new Map(),
       currentSong: null,
       buzzedPlayerId: null,
-      usedSongIds: new Set(), // On garde une trace globale des chansons jouées
-      currentDecade: null // On mémorise la décennie en cours
+      usedSongIds: new Set(),
+      decade: decade // On fixe la décennie pour toute la partie !
     });
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
-    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId) });
+    
+    // On envoie la décennie aux joueurs
+    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
 
+  // --- Rejoindre une salle ---
   socket.on('joinRoom', ({ roomId, playerName }) => {
     if (!rooms.has(roomId)) {
       return socket.emit('errorMsg', 'Cette salle n\'existe pas.');
@@ -61,31 +63,25 @@ io.on('connection', (socket) => {
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
+    
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId) });
+    
+    // On envoie aussi la décennie à celui qui rejoint
+    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
 
-  // --- Lancer une chanson selon la décennie ---
-  socket.on('startNewSong', ({ roomId, decade }) => {
+  // --- Lancer une nouvelle chanson ---
+  socket.on('startNewSong', (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
 
-    // Si on change de décennie, on "nettoie" les chansons déjà jouées pour cette nouvelle décennie
-    if (room.currentDecade !== decade) {
-      room.currentDecade = decade;
-      // On retire de la liste "usedSongIds" toutes les chansons de l'ancienne décennie
-      // pour qu'elles soient à nouveau disponibles si on y retourne plus tard.
-      const songsOfNewDecade = SONGS.filter(s => s.decade === decade).map(s => s.id);
-      room.usedSongIds = new Set([...room.usedSongIds].filter(id => !songsOfNewDecade.includes(id)));
-    }
-
-    // Filtrer par décennie ET non jouées
+    // On pioche uniquement dans la décennie de la salle
     const availableSongs = SONGS.filter(s => 
-      s.decade === decade && !room.usedSongIds.has(s.id)
+      s.decade === room.decade && !room.usedSongIds.has(s.id)
     );
 
     if (availableSongs.length === 0) {
-      return io.to(roomId).emit('gameOver', `Toutes les chansons des années ${decade} ont été jouées ! Change de décennie.`);
+      return io.to(roomId).emit('gameOver', `Toutes les chansons des années ${room.decade} ont été jouées !`);
     }
     
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
@@ -100,6 +96,7 @@ io.on('connection', (socket) => {
     });
   });
 
+  // --- Un joueur buzz ---
   socket.on('buzz', ({ roomId }) => {
     const room = rooms.get(roomId);
     if (!room || room.buzzedPlayerId) return;
@@ -108,11 +105,22 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('playerBuzzed', player.name);
   });
 
+  // --- Validation de la réponse (Titre OU Artiste) ---
   socket.on('submitAnswer', ({ roomId, answer }) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
 
-    const isCorrect = answer.trim().toLowerCase() === room.currentSong.title.toLowerCase();
+    // On met tout en minuscule et on nettoie les espaces
+    const guess = answer.trim().toLowerCase();
+    const title = room.currentSong.title.toLowerCase();
+    
+    // Pour l'artiste, on retire les "feat." ou "ft." pour faciliter la validation
+    const artist = room.currentSong.artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
+
+    // La réponse est correcte si elle correspond au titre OU à l'artiste
+    // (ou si elle est contenue dedans, ex: "Britney" pour "Britney Spears")
+    const isCorrect = (guess === title || guess === artist || title.includes(guess) || artist.includes(guess));
+    
     const buzzedPlayer = room.players.get(room.buzzedPlayerId);
 
     if (isCorrect && buzzedPlayer) {
