@@ -29,7 +29,6 @@
 
         label { font-size: 0.85rem; color: var(--dim); margin-bottom: 5px; display: block; }
         input, select, button { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; margin-bottom: 15px; }
-        /* 👇 STYLE POUR LE MULTI-SELECT 👇 */
         select[multiple] { padding: 8px; outline: none; }
         select[multiple] option { padding: 8px; border-radius: 4px; margin-bottom: 2px; cursor: pointer; }
         select[multiple] option:checked { background: var(--accent) !important; color: white; }
@@ -253,16 +252,31 @@
         sel.innerHTML = '';
         cats.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); });
     }
+
+    // 👇 AFFICHAGE DES CATÉGORIES AVEC BOUTONS 👇
     async function loadCategories() {
         const res = await fetch('/api/categories');
         const cats = await res.json();
-        const cont = document.getElementById('catListContainer'); cont.innerHTML = '';
+        const cont = document.getElementById('catListContainer'); 
+        cont.innerHTML = '';
+        
         cats.forEach(c => {
             const div = document.createElement('div'); div.className = 'list-item';
             div.innerHTML = `<span>${c.name}</span>`;
+            
+            const actions = document.createElement('div'); actions.className = 'action-btns';
+            
+            const editBtn = document.createElement('button'); editBtn.innerHTML = '✏️'; editBtn.style.background = '#f59e0b';
+            editBtn.onclick = () => renameCategory(c.name);
+            
+            const delBtn = document.createElement('button'); delBtn.innerHTML = '🗑️'; delBtn.className = "btn-danger";
+            delBtn.onclick = () => deleteCategory(c.name);
+            
+            actions.appendChild(editBtn); actions.appendChild(delBtn); div.appendChild(actions);
             cont.appendChild(div);
         });
     }
+
     async function addCategory() {
         const name = document.getElementById('newCatName').value.trim();
         if(!name) return;
@@ -270,14 +284,41 @@
         if(res.ok) { document.getElementById('newCatName').value = ''; loadCategories(); loadCategoriesForSelect(); }
     }
 
-    // --- SONGS (Ajout & Modification) ---
+    // 👇 NOUVELLES FONCTIONS RENOMMER/SUPPRIMER 👇
+    async function renameCategory(oldName) {
+        const newName = prompt(`Nouveau nom pour la catégorie "${oldName}" :`, oldName);
+        if (!newName || newName === oldName) return;
+
+        const res = await fetch('/api/admin/rename-category', { 
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, 
+            body: JSON.stringify({ oldName, newName }) 
+        });
+        const data = await res.json();
+        if (res.ok) {
+            loadCategories(); 
+            loadCategoriesForSelect();
+        } else { alert(data.error); }
+    }
+
+    async function deleteCategory(name) {
+        if (!confirm(`Supprimer la catégorie "${name}" ? (Les musiques ne seront pas supprimées, elles seront juste retirées de cette catégorie)`)) return;
+        
+        const res = await fetch('/api/admin/delete-category', { 
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, 
+            body: JSON.stringify({ name }) 
+        });
+        if (res.ok) {
+            loadCategories(); 
+            loadCategoriesForSelect();
+        } else { alert("Erreur lors de la suppression"); }
+    }
+
+    // --- SONGS ---
     async function saveSong() {
         const title = document.getElementById('songTitle').value.trim();
         const artist = document.getElementById('songArtist').value.trim();
-        // 👇 Récupération du tableau de catégories sélectionnées
         const selectedOptions = Array.from(document.getElementById('songCategory').selectedOptions);
         const category = selectedOptions.map(o => o.value);
-        
         const youtubeUrl = document.getElementById('songUrl').value.trim();
         const startAt = document.getElementById('songStartAt').value;
         
@@ -285,11 +326,7 @@
 
         let url = '/api/admin/add-song';
         let bodyData = { title, artist, category, youtubeUrl, startAt };
-        
-        if (editingSongId) {
-            url = '/api/admin/edit-song';
-            bodyData.songId = editingSongId;
-        }
+        if (editingSongId) { url = '/api/admin/edit-song'; bodyData.songId = editingSongId; }
 
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify(bodyData) });
         const data = await res.json();
@@ -309,14 +346,11 @@
         document.getElementById('formTitle').textContent = "Modifier la musique";
         document.getElementById('songTitle').value = song.title;
         document.getElementById('songArtist').value = song.artist;
-        
-        // 👇 Sélectionner les bonnes options dans le multi-select
         const select = document.getElementById('songCategory');
         const songCats = Array.isArray(song.category) ? song.category : [song.category];
         for (let i = 0; i < select.options.length; i++) {
             select.options[i].selected = songCats.includes(select.options[i].value);
         }
-
         document.getElementById('songUrl').value = `https://youtube.com/watch?v=${song.youtubeId}`;
         document.getElementById('songStartAt').value = song.startAt;
         document.getElementById('submitSongBtn').textContent = "Mettre à jour la musique";
@@ -348,16 +382,13 @@
             const container = document.getElementById('songListContainer'); container.innerHTML = '';
             songs.sort((a, b) => a.title.localeCompare(b.title)).forEach(song => {
                 const div = document.createElement('div'); div.className = "list-item";
-                // 👇 On affiche les catégories avec join(', ')
                 const cats = Array.isArray(song.category) ? song.category.join(', ') : song.category;
                 div.innerHTML = `<div><strong>${song.title}</strong> - ${song.artist} <span style="color:var(--accent); font-size:0.75rem;">[${cats}]</span></div>`;
-                
                 const actions = document.createElement('div'); actions.className = 'action-btns';
                 const editBtn = document.createElement('button'); editBtn.innerHTML = '✏️'; editBtn.style.background = '#f59e0b';
                 editBtn.onclick = () => editSong(song);
                 const delBtn = document.createElement('button'); delBtn.innerHTML = '🗑️'; delBtn.className = "btn-danger";
                 delBtn.onclick = () => deleteSong(song._id);
-                
                 actions.appendChild(editBtn); actions.appendChild(delBtn); div.appendChild(actions); container.appendChild(div);
             });
         }
