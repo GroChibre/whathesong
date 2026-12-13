@@ -13,12 +13,14 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
-// ⚠️ CONNEXION À MONGODB
-const MONGO_URI = process.env.MONGODB_URI || "mongodb+srv://admin:TON_MOT_DE_PASSE@cluster0.xxxxx.mongodb.net/blindtest?retryWrites=true&w=majority";
+const MONGO_URI = process.env.MONGODB_URI;
 
-mongoose.connect(MONGO_URI)
-  .then(() => console.log("✅ Connecté à MongoDB"))
-  .catch(err => console.error("❌ Erreur MongoDB:", err));
+mongoose.connect(MONGO_URI, {
+    serverSelectionTimeoutMS: 30000,
+    connectTimeoutMS: 30000
+})
+.then(() => console.log("✅ Connecté à MongoDB"))
+.catch(err => console.error("❌ Erreur MongoDB:", err));
 
 // --- SCHÉMAS ---
 const SongSchema = new mongoose.Schema({
@@ -31,22 +33,26 @@ const AdminSchema = new mongoose.Schema({
 });
 const Admin = mongoose.model('Admin', AdminSchema);
 
-// 👇 NOUVEAU : On stocke les sessions dans MongoDB pour ne plus les perdre !
 const SessionSchema = new mongoose.Schema({
-    token: String,
-    username: String,
-    role: String,
-    createdAt: { type: Date, default: Date.now, expires: 86400 } // Expire après 24h
+    token: String, username: String, role: String,
+    createdAt: { type: Date, default: Date.now, expires: 86400 }
 });
 const Session = mongoose.model('Session', SessionSchema);
 
-// Initialisation
+// 👇 NOUVEAU : Schéma pour les logs de connexion
+const LogSchema = new mongoose.Schema({
+    username: String,
+    ip: String,
+    country: String,
+    date: { type: Date, default: Date.now }
+});
+const Log = mongoose.model('Log', LogSchema);
+
 async function initDB() {
     const adminCount = await Admin.countDocuments();
     if (adminCount === 0) {
         const hashedPassword = bcrypt.hashSync("root123", 10);
         await Admin.create({ username: "root", password: hashedPassword, role: "root" });
-        console.log("Compte Root par défaut créé (root / root123)");
     }
     const songCount = await Song.countDocuments();
     if (songCount === 0) {
@@ -58,7 +64,7 @@ async function initDB() {
         ]);
     }
 }
-initDB();
+mongoose.connection.once('open', () => { initDB(); });
 
 const rooms = new Map();
 
@@ -66,11 +72,8 @@ const rooms = new Map();
 async function authenticate(req, res, next) {
     const token = req.headers['authorization'];
     if (!token) return res.status(401).json({ error: 'Non autorisé.' });
-    
-    // On cherche la session dans MongoDB
     const session = await Session.findOne({ token });
     if (!session) return res.status(401).json({ error: 'Session expirée.' });
-    
     req.user = session;
     next();
 }
@@ -88,7 +91,27 @@ app.post('/api/admin/login', async (req, res) => {
         return res.status(401).json({ error: 'Identifiants incorrects.' });
     }
     
-    // On crée un token et on le sauvegarde dans MongoDB
+    // Récupération de l'IP (Render utilise x-forwarded-for)
+    let ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    if (ip && ip.includes(',')) ip = ip.split(',')[0].trim();
+    if (ip === '::1' || ip === '127.0.0.1') ip = 'Localhost';
+
+    // Récupération du pays (API gratuite)
+    let country = 'Inconnu';
+    try {
+        if (ip !== 'Localhost') {
+            const geoRes = await fetch(`https://ipapi.co/${ip}/json/`);
+            const geoData = await geoRes.json();
+            country = geoData.country_name || 'Inconnu';
+        } else {
+            country = 'Local (Test)';
+        }
+    } catch (e) { console.log("Erreur géolocalisation IP"); }
+
+    // On sauvegarde le log dans MongoDB
+    await Log.create({ username: user.username, ip, country });
+
+    // On crée la session
     const token = crypto.randomBytes(16).toString('hex');
     await Session.create({ token, username: user.username, role: user.role });
     
@@ -136,7 +159,14 @@ app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => {
     res.json({ success: true, message: `Admin ${newUsername} créé !` });
 });
 
+// 👇 NOUVELLE ROUTE : Récupérer les logs (Root uniquement)
+app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => {
+    const logs = await Log.find().sort({ date: -1 }).limit(50); // Les 50 dernières
+    res.json(logs);
+});
+
 // --- LOGIQUE DU JEU (SOCKET.IO) ---
+// (Inchangé)
 io.on('connection', (socket) => {
   socket.on('createRoom', ({ playerName, decade }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -159,17 +189,13 @@ io.on('connection', (socket) => {
   socket.on('startNewSong', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
-    
     const allSongs = await Song.find({ decade: room.decade });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
-    
     if (availableSongs.length === 0) return io.to(roomId).emit('gameOver', `Plus de chansons pour les années ${room.decade} !`);
-    
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
     room.buzzedPlayerId = null;
-    
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: 20 });
   });
 
@@ -187,7 +213,6 @@ io.on('connection', (socket) => {
     const title = room.currentSong.title.toLowerCase();
     const artist = room.currentSong.artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
     const isCorrect = (guess === title || guess === artist || title.includes(guess) || artist.includes(guess));
-    
     const buzzedPlayer = room.players.get(room.buzzedPlayerId);
     if (isCorrect && buzzedPlayer) {
       buzzedPlayer.score += 1;
@@ -226,4 +251,6 @@ function getPlayersList(roomId) {
 }
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Serveur sur http://localhost:${PORT}`));
+mongoose.connection.on('connected', () => {
+    server.listen(PORT, '0.0.0.0', () => console.log(`Serveur en écoute sur le port ${PORT}`));
+});
