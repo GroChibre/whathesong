@@ -13,37 +13,31 @@
         .container { width: 100%; max-width: 1050px; background: var(--card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 24px; padding: 32px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); position: relative; overflow: hidden; }
         .hidden { display: none !important; }
 
-        /* Header */
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
         .header h1 { font-size: 1.8rem; font-weight: 800; background: linear-gradient(to right, #818cf8, #ec4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
         .admin-link { text-decoration: none; font-size: 1.5rem; color: var(--dim); transition: 0.3s; }
         
-        /* Inputs */
         input[type="text"], select { width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: rgba(0,0,0,0.2); color: white; font-size: 1rem; margin-bottom: 12px; }
         button { width: 100%; padding: 16px; border-radius: 12px; border: none; font-weight: 600; font-size: 1.05rem; cursor: pointer; transition: 0.3s; color: white; background: linear-gradient(135deg, var(--primary), #818cf8); }
         button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 25px var(--primary-glow); }
         button.secondary { background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
         
-        /* Login */
         .create-zone { background: rgba(0,0,0,0.2); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; }
         .row-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-        /* Game Layout */
         .game-layout { display: flex; gap: 24px; align-items: flex-start; }
         .main-area { flex: 1; min-width: 0; text-align: center; }
         .sidebar { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 15px; }
         
-        #roomInfo { display: flex; justify-content: space-between; background: rgba(0,0,0,0.3); padding: 12px 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border); }
+        #roomInfo { display: flex; justify-content: space-between; background: rgba(0,0,0,0.3); padding: 12px 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border); align-items: center; }
         .badge { background: linear-gradient(135deg, #ec4899, #8b5cf6); padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 800; }
         
-        /* Classement */
         .panel { background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 16px; padding: 15px; }
         .panel h3 { font-size: 0.9rem; color: var(--dim); text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
         #playerList { list-style: none; max-height: 200px; overflow-y: auto; }
         #playerList li { display: flex; justify-content: space-between; align-items: center; padding: 8px; background: rgba(255,255,255,0.03); border-radius: 8px; margin-bottom: 5px; font-size: 0.9rem; }
         .score { font-weight: 800; color: var(--primary); }
 
-        /* Chat */
         #chatBox { display: flex; flex-direction: column; height: 250px; }
         #chatMessages { flex: 1; overflow-y: auto; margin-bottom: 10px; display: flex; flex-direction: column; gap: 5px; }
         .msg-line { font-size: 0.85rem; background: rgba(0,0,0,0.3); padding: 5px 8px; border-radius: 6px; }
@@ -52,18 +46,15 @@
         .chat-input-wrapper input { margin: 0; padding: 8px; font-size: 0.85rem; }
         .chat-input-wrapper button { width: auto; padding: 8px 12px; margin: 0; }
 
-        /* Game Area */
         .timer-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; margin-bottom: 15px; }
         .timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--primary), #ec4899); transition: width 0.1s linear; }
         .answer-zone { background: rgba(0,0,0,0.3); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; text-align: left; }
         .answer-zone input { margin-bottom: 12px; }
-        .cover-img { width: 100%; max-width: 250px; border-radius: 12px; margin-bottom: 15px; }
+        .cover-img { width: 100%; max-width: 250px; border-radius: 12px; margin-bottom: 15px; background: var(--bg); }
         
-        /* Animations */
         .shake { animation: shake 0.5s; border-color: var(--danger) !important; }
         @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
         
-        /* Fin de partie */
         #endGameScreen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(11, 11, 19, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; text-align: center; }
         .trophy { font-size: 6rem; animation: bounce 1s infinite alternate; }
         @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
@@ -80,7 +71,6 @@
         <a href="/admin.html" class="admin-link">⚙️</a>
     </div>
 
-    <!-- LOGIN -->
     <div id="loginScreen">
         <div class="form-group row-inputs">
             <input type="text" id="playerName" placeholder="Ton pseudo" maxlength="15">
@@ -118,7 +108,6 @@
         <p id="errorMsg" style="color: var(--danger); text-align: center; font-weight: 600;"></p>
     </div>
 
-    <!-- GAME -->
     <div id="gameScreen" class="hidden">
         <div id="roomInfo">
             <span>Salle : <strong id="currentRoomId" style="color: var(--primary);"></strong></span>
@@ -126,7 +115,6 @@
         </div>
         
         <div class="game-layout">
-            <!-- ZONE DE JEU -->
             <div class="main-area">
                 <div id="timerWrapper" class="hidden">
                     <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
@@ -145,10 +133,14 @@
                     <input type="text" id="guessArtist" placeholder="Artiste / Groupe ?">
                     <button id="submitAnswerBtn">✅ Valider</button>
                 </div>
-                <button id="nextSongBtn" style="margin-top: 10px;">▶ Lancer la chanson</button>
+                
+                <!-- 👇 BOUTONS DE CONTRÔLE (Lancer / Révéler) 👇 -->
+                <div style="display: flex; gap: 10px; margin-top: 10px;">
+                    <button id="nextSongBtn" style="flex: 2;">▶ Lancer la chanson</button>
+                    <button id="revealBtn" class="secondary hidden" style="flex: 1;">⏭️ Passer / Révéler</button>
+                </div>
             </div>
 
-            <!-- SIDEBAR (Joueurs + Chat) -->
             <div class="sidebar">
                 <div class="panel">
                     <h3>🏆 Classement</h3>
@@ -166,12 +158,11 @@
         </div>
     </div>
 
-    <!-- END GAME -->
     <div id="endGameScreen" class="hidden">
         <div class="trophy">🏆</div>
         <h1 style="font-size: 2.5rem; margin-bottom: 10px;" id="winnerText"></h1>
         <p style="font-size: 1.2rem; color: var(--dim); margin-bottom: 30px;" id="winnerScore"></p>
-        <button onclick="window.location.reload()" style="max-width: 300px; background: linear-gradient(135deg, #ec4899, #8b5cf6);">🔄 Rejouer</button>
+        <button id="playAgainBtn" style="max-width: 300px; background: linear-gradient(135deg, #ec4899, #8b5cf6);">🔄 Rejouer</button>
     </div>
 </div>
 
@@ -185,11 +176,15 @@
     let ytPlayer = null;
     let ytReady = false;
     let timerInterval = null;
+    let audioCtx = null;
 
-    // Effets sonores (API Web Audio pour éviter les fichiers)
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    function playSound(type) {
+    function initAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playSound(type) {
+        if (!audioCtx) return;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.connect(gain); gain.connect(audioCtx.destination);
@@ -214,40 +209,49 @@
         }
     }
 
-    // Charger les catégories
     fetch('/api/categories').then(r => r.json()).then(cats => {
         const select = $('setupCategory');
+        select.innerHTML = '';
         cats.forEach(c => { const opt = document.createElement('option'); opt.value = c.name; opt.textContent = c.name; select.appendChild(opt); });
     });
 
-    // Gestion de l'URL pour le lien direct
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('room')) $('roomCodeInput').value = urlParams.get('room').toUpperCase();
 
-    // Volume
-    let currentVolume = parseInt(localStorage.getItem('bt_vol') || '100');
-    function updateVolume(v) { if(ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(v); }
+    if (window.YT && window.YT.Player) {
+        onYouTubeIframeAPIReady();
+    } else {
+        const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
+    }
 
-    // YT API
-    const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
     window.onYouTubeIframeAPIReady = () => {
-        ytPlayer = new YT.Player('player', { height: '0', width: '0', playerVars: { autoplay: 0, controls: 0 }, events: { 'onReady': () => { ytReady = true; updateVolume(currentVolume); } } });
+        ytPlayer = new YT.Player('player', { height: '0', width: '0', playerVars: { autoplay: 0, controls: 0 }, events: { 'onReady': () => { ytReady = true; } } });
     };
 
-    // Actions
     $('createRoomBtn').onclick = () => {
+        initAudio();
         playerName = $('playerName').value.trim();
         if (!playerName) return $('errorMsg').textContent = 'Choisis un pseudo.';
         socket.emit('createRoom', { playerName, avatar: $('playerAvatar').value, category: $('setupCategory').value, duration: parseInt($('setupDuration').value), mode: $('setupMode').value });
     };
+    
     $('joinRoomBtn').onclick = () => {
+        initAudio();
         playerName = $('playerName').value.trim();
         const roomId = $('roomCodeInput').value.trim().toUpperCase();
         if (!playerName || !roomId) return $('errorMsg').textContent = 'Pseudo et code requis.';
         socket.emit('joinRoom', { roomId, playerName, avatar: $('playerAvatar').value });
     };
 
-    // Chat
+    $('playAgainBtn').onclick = () => {
+        $('endGameScreen').classList.add('hidden');
+        $('gameScreen').classList.add('hidden');
+        $('loginScreen').classList.remove('hidden');
+        $('roomCodeInput').value = '';
+        $('errorMsg').textContent = '';
+        currentRoomId = null;
+    };
+
     $('sendChatBtn').onclick = () => {
         const msg = $('chatInput').value.trim();
         if (msg) { socket.emit('sendMessage', { roomId: currentRoomId, message: msg }); $('chatInput').value = ''; }
@@ -261,7 +265,6 @@
         $('chatMessages').scrollTop = $('chatMessages').scrollHeight;
     });
 
-    // Room
     socket.on('roomCreated', (data) => { initRoom(data); });
     socket.on('roomJoined', (data) => { initRoom(data); });
 
@@ -273,11 +276,10 @@
         $('loginScreen').classList.add('hidden');
         $('gameScreen').classList.remove('hidden');
         
-        // Ajout du bouton copier le lien
         if(!document.getElementById('copyLinkBtn')) {
             const btn = document.createElement('button');
             btn.id = 'copyLinkBtn'; btn.textContent = '🔗 Copier le lien'; btn.className = 'secondary';
-            btn.style = "margin-top: 10px; padding: 8px; font-size: 0.8rem;";
+            btn.style = "margin-top: 10px; padding: 8px; font-size: 0.8rem; margin-bottom: 0;";
             btn.onclick = () => {
                 navigator.clipboard.writeText(`${window.location.origin}/?room=${roomId}`);
                 btn.textContent = '✅ Lien copié !';
@@ -290,14 +292,23 @@
     socket.on('playerListUpdated', updatePlayerList);
 
     socket.on('newSong', ({ youtubeId, startAt, duration }) => {
-        if (!ytReady) return;
+        if (!ytReady) {
+            $('songStatus').textContent = 'Chargement du lecteur...';
+            setTimeout(() => socket.emit('startNewSong', currentRoomId), 1000);
+            return;
+        }
+        
         clearInterval(timerInterval);
-        $('revealCard').classList.add('hidden'); $('answerZone').style.display = 'block';
+        $('revealCard').classList.add('hidden'); 
+        $('answerZone').style.display = 'block';
         $('songStatus').textContent = '🎧 À vous de jouer !';
         $('guessTitle').value = ''; $('guessArtist').value = '';
         $('guessTitle').disabled = false; $('guessArtist').disabled = false;
         $('submitAnswerBtn').disabled = false; $('submitAnswerBtn').textContent = '✅ Valider'; $('submitAnswerBtn').className = '';
         
+        // 👇 ON AFFICHE LE BOUTON RÉVÉLER 👇
+        $('revealBtn').classList.remove('hidden'); 
+
         $('timerWrapper').classList.remove('hidden');
         let timeLeft = duration;
         $('timerFill').style.width = '100%'; $('timerFill').style.background = 'linear-gradient(90deg, var(--primary), #ec4899)';
@@ -318,7 +329,6 @@
         }, 100);
 
         ytPlayer.loadVideoById({ videoId: youtubeId, startSeconds: startAt });
-        updateVolume(currentVolume);
     });
 
     socket.on('answerResult', ({ pointsGagnes, titleFound, artistFound, total, eliminated }) => {
@@ -354,7 +364,11 @@
 
     socket.on('songRevealed', async ({ song, players }) => {
         clearInterval(timerInterval); if (ytPlayer) ytPlayer.pauseVideo();
-        $('answerZone').style.display = 'none'; $('timerWrapper').classList.add('hidden');
+        $('answerZone').style.display = 'none'; 
+        $('timerWrapper').classList.add('hidden');
+        // 👇 ON CACHE LE BOUTON RÉVÉLER QUAND LA RÉPONSE EST AFFICHÉE 👇
+        $('revealBtn').classList.add('hidden'); 
+        
         $('revealCard').classList.remove('hidden');
         
         try {
@@ -370,6 +384,8 @@
 
     socket.on('gameOver', ({ message, players }) => {
         $('gameScreen').classList.add('hidden'); $('endGameScreen').classList.remove('hidden');
+        document.querySelectorAll('.confetti').forEach(e => e.remove());
+        
         for (let i = 0; i < 50; i++) {
             let c = document.createElement('div'); c.className = 'confetti';
             c.style.left = Math.random() * 100 + 'vw'; c.style.animationDuration = (Math.random() * 2 + 2) + 's';
@@ -379,11 +395,24 @@
         if (players.length > 0) {
             players.sort((a,b) => b.score - a.score);
             $('winnerText').textContent = `Félicitations ${players[0].name} !`;
-            $('winnerScore').textContent = `Avec ${players[0].score} points !`;
+            $('winnerScore').textContent = players[0].score > 0 ? `Avec ${players[0].score} points !` : `Personne n'a marqué de points...`;
         }
     });
 
-    $('nextSongBtn').onclick = () => { socket.emit('startNewSong', currentRoomId); $('revealCard').classList.add('hidden'); };
+    $('nextSongBtn').onclick = () => { 
+        if(!ytReady) return $('songStatus').textContent = 'Lecteur en cours de chargement...';
+        socket.emit('startNewSong', currentRoomId); 
+        $('revealCard').classList.add('hidden'); 
+        $('revealBtn').classList.add('hidden'); // On cache en attendant la prochaine musique
+    };
+
+    // 👇 LE BOUTON POUR PASSER / RÉVÉLER 👇
+    $('revealBtn').onclick = () => {
+        clearInterval(timerInterval);
+        if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+        socket.emit('revealAnswer', currentRoomId);
+    };
+    
     $('submitAnswerBtn').onclick = () => {
         const t = $('guessTitle').value === '✅ Trouvé' ? '' : $('guessTitle').value;
         const a = $('guessArtist').value === '✅ Trouvé' ? '' : $('guessArtist').value;
