@@ -13,7 +13,7 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
-// 👇 TABLEAUX DE PHRASES DE SECOURS (Si l'IA ne répond pas)
+// --- PHRASES DE SECOURS POUR L'IA ---
 const FALLBACK_ROASTS = [
     "Franchement, il fallait le faire exprès pour sortir ça ! 🤦‍♂️",
     "Même mon grand-père aurait trouvé mieux ! 👴",
@@ -23,7 +23,6 @@ const FALLBACK_ROASTS = [
     "Le vrai titre était beaucoup plus simple que ça... 😅",
     "On dirait que tu as tapé au hasard ! 🎲"
 ];
-
 const FALLBACK_HINTS = [
     "C'est un tube incontournable... à toi de deviner ! 🤫",
     "Le nom de l'artiste commence par une lettre de l'alphabet ! 🔤",
@@ -32,93 +31,54 @@ const FALLBACK_HINTS = [
     "C'est un classique de la catégorie ! 🎸"
 ];
 
-// 👇 FONCTION IA AVEC TIMEOUT ET GESTION D'ERREUR 👇
 async function callGemini(prompt) {
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-        console.log("⚠️ ERREUR IA : Pas de clé GEMINI_API_KEY trouvée.");
-        return null;
-    }
-
+    if (!apiKey) return null;
     try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 sec max
-
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
         const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-            signal: controller.signal
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }), signal: controller.signal
         });
-        
         clearTimeout(timeoutId);
         const data = await response.json();
-        
-        if (data.error) {
-            console.error("❌ ERREUR API GOOGLE :", data.error.message);
-            return null;
-        }
-
-        if (data.candidates && data.candidates.length > 0) {
-            return data.candidates[0].content.parts[0].text.trim();
-        }
+        if (data.candidates && data.candidates.length > 0) return data.candidates[0].content.parts[0].text.trim();
         return null;
-    } catch (e) {
-        console.error("❌ ERREUR RÉSEAU/IA (Timeout)");
-        return null;
-    }
+    } catch (e) { return null; }
 }
-
 async function generateRoast(guess, realTitle, realArtist) {
-    const prompt = `L'utilisateur a répondu "${guess}" à la chanson "${realTitle}" de "${realArtist}". Fais un roast (vanne) drôle, taquin et très court (maximum 15 mots) en français.`;
-    const result = await callGemini(prompt);
-    return result || FALLBACK_ROASTS[Math.floor(Math.random() * FALLBACK_ROASTS.length)];
+    const prompt = `L'utilisateur a répondu "${guess}" à la chanson "${realTitle}" de "${realArtist}". Fais un roast (vanne) drôle, taquin et très court (max 15 mots) en français.`;
+    return await callGemini(prompt) || FALLBACK_ROASTS[Math.floor(Math.random() * FALLBACK_ROASTS.length)];
 }
-
 async function generateHint(realTitle, realArtist) {
     const prompt = `Donne un indice sur la chanson "${realTitle}" de "${realArtist}". L'indice doit être court (max 20 mots) et ne doit ABSOLUMENT PAS contenir le titre exact ou le nom de l'artiste.`;
-    const result = await callGemini(prompt);
-    return result || FALLBACK_HINTS[Math.floor(Math.random() * FALLBACK_HINTS.length)];
+    return await callGemini(prompt) || FALLBACK_HINTS[Math.floor(Math.random() * FALLBACK_HINTS.length)];
 }
 
+// --- CONNEXION MONGO ---
 const MONGO_URI = process.env.MONGODB_URI;
-
 mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS: 30000 })
 .then(() => console.log("✅ WhatheSong connecté à MongoDB"))
 .catch(err => console.error("❌ Erreur MongoDB:", err));
 
 // --- SCHÉMAS ---
-// Le champ category est un tableau pour gérer plusieurs playlists par musique
-const SongSchema = new mongoose.Schema({ 
-    title: String, 
-    artist: String, 
-    category: [String], 
-    youtubeId: String, 
-    startAt: { type: Number, default: 15 } 
-});
+const SongSchema = new mongoose.Schema({ title: String, artist: String, category: [String], youtubeId: String, startAt: { type: Number, default: 15 } });
 const Song = mongoose.model('Song', SongSchema);
-
 const CategorySchema = new mongoose.Schema({ name: String });
 const Category = mongoose.model('Category', CategorySchema);
-
 const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true }, password: String, role: { type: String, default: 'admin' } });
 const Admin = mongoose.model('Admin', AdminSchema);
-
 const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: 86400 } });
 const Session = mongoose.model('Session', SessionSchema);
-
 const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, date: { type: Date, default: Date.now } });
 const Log = mongoose.model('Log', LogSchema);
-
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
 const History = mongoose.model('History', HistorySchema);
 
 async function initDB() {
     if (await Admin.countDocuments() === 0) await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
     if (await Category.countDocuments() === 0) await Category.create({ name: "Général" });
-    if (await Song.countDocuments() === 0) {
-        await Song.insertMany([{ title: 'Take On Me', artist: 'a-ha', category: ['Général'], youtubeId: 'djV11Xbc914', startAt: 15 }]);
-    }
+    if (await Song.countDocuments() === 0) await Song.insertMany([{ title: 'Take On Me', artist: 'a-ha', category: ['Général'], youtubeId: 'djV11Xbc914', startAt: 15 }]);
 }
 mongoose.connection.once('open', initDB);
 
@@ -153,41 +113,57 @@ app.post('/api/admin/stats', authenticate, (req, res) => res.json({ rooms: rooms
 app.get('/api/categories', async (req, res) => res.json(await Category.find()));
 app.post('/api/admin/add-category', authenticate, async (req, res) => { if (!req.body.name) return res.status(400); await Category.create({ name: req.body.name }); res.json({ success: true }); });
 
-// 👇 ROUTE ADD-SONG AVEC VÉRIFICATION DE DOUBLON 👇
+// 👇 NOUVELLES ROUTES POUR MODIFIER/SUPPRIMER LES CATÉGORIES 👇
+app.post('/api/admin/rename-category', authenticate, async (req, res) => {
+    const { oldName, newName } = req.body;
+    if (!oldName || !newName) return res.status(400).json({ error: 'Noms manquants' });
+    
+    // 1. Mettre à jour la liste des catégories
+    await Category.findOneAndUpdate({ name: oldName }, { name: newName });
+    
+    // 2. Mettre à jour toutes les musiques qui possédaient cette catégorie
+    await Song.updateMany(
+        { category: oldName },
+        { $set: { "category.$[elem]": newName } },
+        { arrayFilters: [{ "elem": oldName }] }
+    );
+    
+    res.json({ success: true, message: 'Catégorie renommée avec succès !' });
+});
+
+app.post('/api/admin/delete-category', authenticate, async (req, res) => {
+    const { name } = req.body;
+    if (!name) return res.status(400).json({ error: 'Nom manquant' });
+
+    // 1. Supprimer la catégorie
+    await Category.findOneAndDelete({ name });
+    
+    // 2. Retirer cette catégorie de toutes les musiques
+    await Song.updateMany(
+        { category: name },
+        { $pull: { category: name } }
+    );
+
+    res.json({ success: true, message: 'Catégorie supprimée.' });
+});
+// 👆 FIN NOUVELLES ROUTES 👆
+
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
     const { title, artist, youtubeUrl } = req.body;
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
     if (!match) return res.status(400).json({ error: 'Lien invalide' });
-
-    const existingSong = await Song.findOne({ 
-        title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, 
-        artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } 
-    });
-    
-    if (existingSong) {
-        return res.status(400).json({ error: 'Cette musique (Titre + Artiste) existe déjà dans la base de données !' });
-    }
-
+    const existingSong = await Song.findOne({ title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } });
+    if (existingSong) return res.status(400).json({ error: 'Cette musique existe déjà !' });
     await Song.create({ ...req.body, youtubeId: match[2] });
     res.json({ success: true, message: 'Chanson ajoutée !' });
 });
 
-// 👇 ROUTE EDIT-SONG AVEC VÉRIFICATION DE DOUBLON 👇
 app.post('/api/admin/edit-song', authenticate, async (req, res) => {
     const { songId, title, artist, youtubeUrl } = req.body;
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
     if (!match) return res.status(400).json({ error: 'Lien invalide' });
-
-    const existingSong = await Song.findOne({ 
-        _id: { $ne: songId },
-        title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, 
-        artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } 
-    });
-    
-    if (existingSong) {
-        return res.status(400).json({ error: 'Une autre musique avec ce titre et cet artiste existe déjà !' });
-    }
-
+    const existingSong = await Song.findOne({ _id: { $ne: songId }, title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } });
+    if (existingSong) return res.status(400).json({ error: 'Une autre musique avec ce titre existe déjà !' });
     await Song.findByIdAndUpdate(songId, { ...req.body, youtubeId: match[2] });
     res.json({ success: true, message: 'Chanson modifiée !' });
 });
@@ -234,20 +210,17 @@ io.on('connection', (socket) => {
     if (!room) return;
     const allSongs = await Song.find({ category: room.category });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
-    
     if (availableSongs.length === 0) {
         const finalScores = getPlayersList(roomId);
         await History.create({ category: room.category, winner: finalScores[0]?.name || 'Personne', scores: finalScores });
         return io.to(roomId).emit('gameOver', { message: `Plus de chansons !`, players: finalScores });
     }
-    
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
     room.playerProgress = {};
     room.readyPlayers.clear(); 
     room.songStartTime = Date.now();
-
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration });
   });
 
@@ -256,20 +229,15 @@ io.on('connection', (socket) => {
     if (!room || !room.currentSong) return;
     const player = room.players.get(socket.id);
     if (!player) return;
-
     let progress = room.playerProgress[socket.id] || { title: false, artist: false, total: 0, eliminated: false };
     if (progress.total >= 30 || progress.eliminated) return;
-
     const actualTitle = room.currentSong.title.toLowerCase().trim();
     const actualArtist = room.currentSong.artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
     const gTitle = titleGuess ? titleGuess.toLowerCase().trim() : "";
     const gArtist = artistGuess ? artistGuess.toLowerCase().trim() : "";
-
     const titleIsCorrect = gTitle.length > 1 && (gTitle === actualTitle || actualTitle.includes(gTitle));
     const artistIsCorrect = gArtist.length > 1 && (gArtist === actualArtist || actualArtist.includes(gArtist));
-
     let pointsGagnes = 0;
-    
     if (room.mode === 'double') {
         if (titleIsCorrect && artistIsCorrect && !progress.title && !progress.artist) { pointsGagnes = 40; progress.title = true; progress.artist = true; }
         else if (gTitle || gArtist) { pointsGagnes = -10; }
@@ -278,9 +246,7 @@ io.on('connection', (socket) => {
         if (artistIsCorrect && !progress.artist) { progress.artist = true; pointsGagnes += 10; }
         if (progress.title && progress.artist && progress.total < 30 && pointsGagnes > 0) { pointsGagnes += 10; }
     }
-
     if (room.mode === 'subite' && pointsGagnes === 0 && (gTitle || gArtist)) { progress.eliminated = true; }
-
     let speedBonus = 0;
     if (pointsGagnes > 0 && room.songStartTime) {
         const timeElapsed = (Date.now() - room.songStartTime) / 1000;
@@ -289,44 +255,22 @@ io.on('connection', (socket) => {
         else if (timeElapsed <= 15) speedBonus = 1;
         pointsGagnes += speedBonus;
     }
-
-    if (pointsGagnes !== 0) {
-        player.score += pointsGagnes;
-        progress.total += pointsGagnes;
-        room.playerProgress[socket.id] = progress;
-        io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-    }
-
+    if (pointsGagnes !== 0) { player.score += pointsGagnes; progress.total += pointsGagnes; room.playerProgress[socket.id] = progress; io.to(roomId).emit('playerListUpdated', getPlayersList(roomId)); }
     socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total, eliminated: progress.eliminated, speedBonus });
-
     if (pointsGagnes === 0 && (gTitle || gArtist)) {
         const wrongGuess = gTitle || gArtist;
-        generateRoast(wrongGuess, room.currentSong.title, room.currentSong.artist).then(roast => {
-            io.to(roomId).emit('aiRoast', { player: player.name, roast });
-        });
+        generateRoast(wrongGuess, room.currentSong.title, room.currentSong.artist).then(roast => { io.to(roomId).emit('aiRoast', { player: player.name, roast }); });
     }
   });
 
   socket.on('askHint', async (roomId) => {
     const room = rooms.get(roomId);
-    if (!room || !room.currentSong) {
-        socket.emit('hintReceived', { hint: "Erreur : Aucune musique en cours." });
-        return;
-    }
-    
+    if (!room || !room.currentSong) return socket.emit('hintReceived', { hint: "Erreur : Aucune musique." });
     const player = room.players.get(socket.id);
     let progress = room.playerProgress[socket.id] || { total: 0 };
-    
-    if (progress.usedHint) {
-        socket.emit('hintReceived', { hint: "Tu as déjà utilisé ton indice pour cette chanson !" });
-        return;
-    }
-
-    player.score = Math.max(0, player.score - 5);
-    progress.usedHint = true;
-    room.playerProgress[socket.id] = progress;
+    if (progress.usedHint) return socket.emit('hintReceived', { hint: "Tu as déjà utilisé ton indice !" });
+    player.score = Math.max(0, player.score - 5); progress.usedHint = true; room.playerProgress[socket.id] = progress;
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-
     socket.emit('hintLoading');
     const hint = await generateHint(room.currentSong.title, room.currentSong.artist);
     socket.emit('hintReceived', { hint });
@@ -337,10 +281,7 @@ io.on('connection', (socket) => {
     if (!room) return;
     room.readyPlayers.add(socket.id);
     io.to(roomId).emit('readyCount', room.readyPlayers.size);
-    if (room.readyPlayers.size === room.players.size) {
-        io.to(roomId).emit('allReady');
-        room.readyPlayers.clear();
-    }
+    if (room.readyPlayers.size === room.players.size) { io.to(roomId).emit('allReady'); room.readyPlayers.clear(); }
   });
 
   socket.on('revealAnswer', (roomId) => {
