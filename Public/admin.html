@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🔧 Admin - Blind Test</title>
     <style>
-        :root { --bg: #0f0f1a; --card: #1a1a2e; --border: #2a2a4a; --accent: #6366f1; --text: #e5e5f0; --dim: #8888a0; }
+        :root { --bg: #0b0b13; --card: #1a1a2e; --border: #2a2a4a; --accent: #6366f1; --text: #f8fafc; --dim: #94a3b8; }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
         body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px; }
         
@@ -40,22 +40,29 @@
         button { background: var(--accent); color: white; font-weight: 600; cursor: pointer; border: none; transition: 0.2s; }
         button:hover { background: #818cf8; }
         button.secondary { background: var(--border); color: white; }
+        button.btn-danger { background: #ef4444; }
+        button.btn-danger:hover { background: #f87171; }
+        button.btn-warning { background: #f59e0b; }
+        button.btn-warning:hover { background: #fbbf24; }
         
         /* Stats Box */
         .stat-box { background: rgba(0,0,0,0.2); border: 1px solid var(--border); padding: 30px; border-radius: 12px; text-align: center; margin-bottom: 20px; }
         .stat-number { font-size: 4rem; font-weight: bold; color: #10b981; margin-top: 10px; }
 
-        /* Lists */
+        /* Lists & Tables */
         .list-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; max-height: 300px; overflow-y: auto; }
         .list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
         .list-item:last-child { border-bottom: none; }
         .delete-btn { background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1.2rem; width: auto; margin: 0; padding: 0; }
         
-        /* Logs Table */
         table { width: 100%; border-collapse: collapse; text-align: left; }
         th { padding: 12px; border-bottom: 2px solid var(--border); color: var(--dim); font-size: 0.8rem; text-transform: uppercase; }
-        td { padding: 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+        td { padding: 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; vertical-align: middle; }
         
+        /* Actions buttons in table */
+        .action-btns { display: flex; gap: 8px; }
+        .action-btns button { width: auto; margin: 0; padding: 6px 12px; font-size: 0.8rem; }
+
         .msg { text-align: center; font-weight: bold; margin-top: 10px; font-size: 0.9rem; min-height: 20px; }
         .success { color: #10b981; }
         .error { color: #ef4444; }
@@ -91,7 +98,7 @@
             <button class="tab-btn" onclick="switchTab('add')">➕ Ajouter</button>
             <button class="tab-btn" onclick="switchTab('manage')">🎶 Gérer</button>
             <button class="tab-btn hidden" id="tabBtnLogs" onclick="switchTab('logs')">🛡️ Logs</button>
-            <button class="tab-btn hidden" id="tabBtnRoot" onclick="switchTab('root')">👑 Admins</button>
+            <button class="tab-btn hidden" id="tabBtnAdmins" onclick="switchTab('admins')">👥 Admins</button>
         </div>
 
         <!-- TAB STATS -->
@@ -133,26 +140,28 @@
         <!-- TAB LOGS (Root) -->
         <div id="tab-logs" class="tab-content">
             <table>
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Utilisateur</th>
-                        <th>Adresse IP</th>
-                        <th>Pays</th>
-                    </tr>
-                </thead>
+                <thead><tr><th>Date</th><th>Utilisateur</th><th>Adresse IP</th><th>Pays</th></tr></thead>
                 <tbody id="logsTableBody"></tbody>
             </table>
         </div>
 
-        <!-- TAB ROOT (Root) -->
-        <div id="tab-root" class="tab-content">
-            <label>Nouvel identifiant</label>
-            <input type="text" id="newAdminUser" placeholder="Ex: mekmek">
-            <label>Mot de passe</label>
-            <input type="password" id="newAdminPass" placeholder="Mot de passe sécurisé">
-            <button onclick="createAdmin()">Créer le compte Admin</button>
-            <div id="rootMsg" class="msg"></div>
+        <!-- 👇 TAB ADMINS (Root) 👇 -->
+        <div id="tab-admins" class="tab-content">
+            <h3 style="margin-bottom: 15px;">Gestion des comptes</h3>
+            <table>
+                <thead><tr><th>Identifiant</th><th>Rôle</th><th>Actions</th></tr></thead>
+                <tbody id="adminsTableBody"></tbody>
+            </table>
+            
+            <div style="margin-top: 30px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <h3 style="margin-bottom: 15px;">Créer un nouvel admin</h3>
+                <label>Identifiant</label>
+                <input type="text" id="newAdminUser" placeholder="Ex: mekmek">
+                <label>Mot de passe</label>
+                <input type="password" id="newAdminPass" placeholder="Mot de passe sécurisé">
+                <button onclick="createAdmin()">Créer le compte</button>
+                <div id="rootMsg" class="msg"></div>
+            </div>
         </div>
     </div>
 </div>
@@ -173,6 +182,7 @@
 
         if (tabId === 'manage') loadSongs();
         if (tabId === 'logs') loadLogs();
+        if (tabId === 'admins') loadAdmins(); // 👈 Charger les admins quand on clique sur l'onglet
     }
 
     async function login() {
@@ -183,8 +193,7 @@
 
         try {
             const res = await fetch('/api/admin/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username: user, password: pass })
             });
             const data = await res.json();
@@ -195,16 +204,11 @@
                 localStorage.setItem('adminRole', role);
                 localStorage.setItem('adminUsername', username);
                 showAdminScreen();
-            } else {
-                msg.textContent = data.error;
-            }
+            } else { msg.textContent = data.error; }
         } catch (e) { msg.textContent = "Erreur de connexion."; }
     }
 
-    function logout() {
-        localStorage.clear();
-        location.reload();
-    }
+    function logout() { localStorage.clear(); location.reload(); }
 
     function showAdminScreen() {
         document.getElementById('loginScreen').classList.add('hidden');
@@ -215,7 +219,7 @@
         if (role === 'root') {
             document.getElementById('roleBadge').classList.remove('hidden');
             document.getElementById('tabBtnLogs').classList.remove('hidden');
-            document.getElementById('tabBtnRoot').classList.remove('hidden');
+            document.getElementById('tabBtnAdmins').classList.remove('hidden');
         }
 
         updateRoomCount();
@@ -226,12 +230,11 @@
         const res = await fetch('/api/admin/stats', {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
         });
-        if (res.ok) {
-            const data = await res.json();
-            document.getElementById('roomCount').textContent = data.rooms;
-        } else if (res.status === 401) { logout(); }
+        if (res.ok) { const data = await res.json(); document.getElementById('roomCount').textContent = data.rooms; } 
+        else if (res.status === 401) { logout(); }
     }
 
+    // --- SONGS ---
     async function addSong() {
         const title = document.getElementById('songTitle').value.trim();
         const artist = document.getElementById('songArtist').value.trim();
@@ -248,8 +251,7 @@
         const data = await res.json();
         
         if (res.ok) {
-            msgDiv.textContent = "✅ " + data.message;
-            msgDiv.className = "msg success";
+            msgDiv.textContent = "✅ " + data.message; msgDiv.className = "msg success";
             document.getElementById('songTitle').value = ''; document.getElementById('songArtist').value = ''; document.getElementById('songUrl').value = '';
         } else { msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; }
     }
@@ -268,8 +270,7 @@
                 const div = document.createElement('div');
                 div.className = "list-item";
                 div.innerHTML = `<div><strong>${song.title}</strong> - ${song.artist} <span style="color: var(--accent); font-size: 0.75rem; margin-left: 5px;">[Années ${song.decade}]</span></div>`;
-                const btn = document.createElement('button');
-                btn.innerHTML = '🗑️'; btn.className = "delete-btn";
+                const btn = document.createElement('button'); btn.innerHTML = '🗑️'; btn.className = "delete-btn";
                 btn.onclick = () => deleteSong(song._id);
                 div.appendChild(btn); container.appendChild(div);
             });
@@ -285,7 +286,7 @@
         if (res.ok) loadSongs();
     }
 
-    // --- LOGS FONCTION ---
+    // --- LOGS ---
     async function loadLogs() {
         const res = await fetch('/api/admin/logs', {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
@@ -303,7 +304,80 @@
         }
     }
 
-    // --- ROOT FONCTION ---
+    // --- ADMINS (Root) ---
+    async function loadAdmins() {
+        const res = await fetch('/api/admin/list-admins', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
+        });
+        if (res.ok) {
+            const admins = await res.json();
+            const tbody = document.getElementById('adminsTableBody');
+            tbody.innerHTML = '';
+            
+            admins.forEach(admin => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><strong>${admin.username}</strong></td>
+                    <td><span class="badge ${admin.role === 'root' ? '' : 'secondary'}" style="background: ${admin.role === 'root' ? '#ec4899' : '#2a2a4a'};">${admin.role.toUpperCase()}</span></td>
+                    <td><div class="action-btns" id="actions-${admin.username}"></div></td>
+                `;
+                
+                const actionsDiv = tr.querySelector(`#actions-${admin.username}`);
+                
+                // Bouton Modifier MDP (pour tous)
+                const editBtn = document.createElement('button');
+                editBtn.textContent = '🔑 Modifier';
+                editBtn.className = 'btn-warning';
+                editBtn.onclick = () => updatePassword(admin.username);
+                actionsDiv.appendChild(editBtn);
+
+                // Bouton Supprimer (sauf root)
+                if (admin.role !== 'root') {
+                    const delBtn = document.createElement('button');
+                    delBtn.textContent = '🗑️ Supprimer';
+                    delBtn.className = 'btn-danger';
+                    delBtn.onclick = () => deleteAdmin(admin.username);
+                    actionsDiv.appendChild(delBtn);
+                }
+                
+                tbody.appendChild(tr);
+            });
+        }
+    }
+
+    async function updatePassword(targetUsername) {
+        const newPassword = prompt(`Nouveau mot de passe pour "${targetUsername}" :`);
+        if (!newPassword) return; // Annulé ou vide
+
+        const res = await fetch('/api/admin/update-password', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
+            body: JSON.stringify({ targetUsername, newPassword })
+        });
+        const data = await res.json();
+        
+        if (res.ok) {
+            alert("✅ " + data.message);
+        } else {
+            alert("❌ " + data.error);
+        }
+    }
+
+    async function deleteAdmin(targetUsername) {
+        if (!confirm(`Es-tu sûr de vouloir supprimer définitivement le compte "${targetUsername}" ?`)) return;
+
+        const res = await fetch('/api/admin/delete-admin', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
+            body: JSON.stringify({ targetUsername })
+        });
+        const data = await res.json();
+        
+        if (res.ok) {
+            loadAdmins(); // Rafraîchir la liste
+        } else {
+            alert("❌ " + data.error);
+        }
+    }
+
     async function createAdmin() {
         const newUser = document.getElementById('newAdminUser').value.trim();
         const newPass = document.getElementById('newAdminPass').value;
@@ -320,7 +394,11 @@
         if (res.ok) {
             msgDiv.textContent = "✅ " + data.message; msgDiv.className = "msg success";
             document.getElementById('newAdminUser').value = ''; document.getElementById('newAdminPass').value = '';
-        } else { msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; }
+            loadAdmins(); // Rafraîchir la liste
+        } else { 
+            msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; 
+            if(res.status === 401) logout();
+        }
     }
 </script>
 </body>
