@@ -87,6 +87,7 @@
         .form-group { margin-bottom: 20px; }
         .create-zone { background: rgba(0,0,0,0.2); padding: 20px; border-radius: 16px; border: 1px solid var(--border-color); margin-bottom: 20px; }
         .create-zone h3 { font-size: 0.9rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+        .row-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 
         /* Écran de jeu */
         #roomInfo { 
@@ -108,11 +109,14 @@
 
         /* Zone de jeu */
         .game-area { text-align: center; }
-        #songStatus { 
-            font-size: 1.2rem; font-weight: 600; margin: 20px 0; min-height: 30px; 
-            animation: pulseText 2s infinite alternate; 
-        }
-        @keyframes pulseText { from { opacity: 0.8; text-shadow: 0 0 5px transparent; } to { opacity: 1; text-shadow: 0 0 15px rgba(255,255,255,0.3); } }
+        
+        /* Barre de temps */
+        .timer-wrapper { margin-bottom: 20px; text-align: left; }
+        .timer-text { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-dim); margin-bottom: 8px; font-weight: 600; }
+        .timer-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; }
+        .timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--primary), #ec4899); border-radius: 4px; transition: width 0.1s linear; }
+
+        #songStatus { font-size: 1.2rem; font-weight: 600; margin: 20px 0; min-height: 30px; }
 
         /* Formulaire de réponse */
         .answer-zone { 
@@ -130,7 +134,18 @@
         .answer-zone label { font-size: 0.85rem; color: var(--text-dim); margin-bottom: 8px; display: block; font-weight: 600; }
         .answer-zone input { margin-bottom: 16px; }
         .answer-zone input.success-field { border-color: var(--success); box-shadow: 0 0 15px rgba(16, 185, 129, 0.3); color: var(--success); }
+
+        /* Carte Révélation */
+        #revealCard {
+            background: rgba(0,0,0,0.4); border: 1px solid var(--border-color); border-radius: 16px; padding: 24px; margin-bottom: 20px;
+            animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1); text-align: center;
+        }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
         
+        .cover-img { width: 100%; max-width: 320px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.6); margin-bottom: 15px; border: 1px solid rgba(255,255,255,0.1); }
+        .reveal-title { font-size: 1.5rem; font-weight: 800; color: white; margin-bottom: 5px; }
+        .reveal-artist { font-size: 1.1rem; color: var(--primary); font-weight: 600; }
+
         /* Animations de validation */
         .btn-success { background: linear-gradient(135deg, #10b981, #34d399) !important; box-shadow: 0 0 20px rgba(16, 185, 129, 0.4) !important; }
         .btn-warning { background: linear-gradient(135deg, #f59e0b, #fbbf24) !important; box-shadow: 0 0 20px rgba(245, 158, 11, 0.4) !important; }
@@ -153,12 +168,20 @@
         </div>
         <div class="create-zone">
             <h3>Créer une partie</h3>
-            <select id="setupDecadeSelect" style="margin-bottom: 12px;">
-                <option value="80">📻 Années 80</option>
-                <option value="90">📼 Années 90</option>
-                <option value="2000">💿 Années 2000</option>
-                <option value="2010">📱 Années 2010</option>
-            </select>
+            <div class="row-inputs">
+                <select id="setupDecadeSelect">
+                    <option value="80">📻 Années 80</option>
+                    <option value="90">📼 Années 90</option>
+                    <option value="2000">💿 Années 2000</option>
+                    <option value="2010">📱 Années 2010</option>
+                </select>
+                <select id="setupDurationSelect">
+                    <option value="10">⏱️ 10 secondes</option>
+                    <option value="20" selected>⏱️ 20 secondes</option>
+                    <option value="30">⏱️ 30 secondes</option>
+                    <option value="45">⏱️ 45 secondes</option>
+                </select>
+            </div>
             <button id="createRoomBtn">Créer la salle</button>
         </div>
         <div class="create-zone" style="background: transparent; border: none; padding: 0;">
@@ -179,9 +202,29 @@
         <ul id="playerList"></ul>
         
         <div class="game-area">
+            
+            <!-- Barre de temps -->
+            <div id="timerWrapper" class="timer-wrapper hidden">
+                <div class="timer-text">
+                    <span>Temps restant</span>
+                    <span id="timerSeconds">20s</span>
+                </div>
+                <div class="timer-bar">
+                    <div class="timer-fill" id="timerFill"></div>
+                </div>
+            </div>
+
             <div id="songStatus">Prêt pour la première chanson ?</div>
             <div id="player" style="display:none;"></div>
+
+            <!-- Carte de révélation (fin de musique) -->
+            <div id="revealCard" class="hidden">
+                <img id="revealCover" src="" alt="Cover" class="cover-img">
+                <div class="reveal-title" id="revealTitle"></div>
+                <div class="reveal-artist" id="revealArtist"></div>
+            </div>
             
+            <!-- Formulaire de réponse -->
             <div class="answer-zone" id="answerZone" style="display: none;">
                 <label>Titre de la chanson</label>
                 <input type="text" id="guessTitle" placeholder="Quel est le titre ?">
@@ -192,7 +235,7 @@
 
             <div class="actions">
                 <button id="nextSongBtn" style="padding: 18px; font-size: 1.2rem;">▶ Lancer une nouvelle chanson</button>
-                <button id="revealBtn" class="secondary">Révéler la réponse</button>
+                <button id="revealBtn" class="secondary hidden">Révéler la réponse</button>
             </div>
         </div>
     </div>
@@ -209,6 +252,9 @@
     let ytReady = false;
     let currentTitleFound = false;
     let currentArtistFound = false;
+    
+    let timerInterval = null;
+    let currentDuration = 20;
 
     // --- YouTube ---
     const tag = document.createElement('script');
@@ -230,7 +276,8 @@
     $('createRoomBtn').onclick = () => {
         playerName = $('playerName').value.trim();
         if (!playerName) return $('errorMsg').textContent = 'Choisis un pseudo.';
-        socket.emit('createRoom', { playerName, decade: $('setupDecadeSelect').value });
+        const duration = parseInt($('setupDurationSelect').value);
+        socket.emit('createRoom', { playerName, decade: $('setupDecadeSelect').value, duration });
     };
 
     $('joinRoomBtn').onclick = () => {
@@ -241,12 +288,14 @@
     };
 
     // --- Réception Serveur ---
-    socket.on('roomCreated', ({ roomId, players, decade }) => {
+    socket.on('roomCreated', ({ roomId, players, decade, duration }) => {
         currentRoomId = roomId; $('currentRoomId').textContent = roomId; $('decadeDisplay').textContent = `Années ${decade}`;
+        currentDuration = duration;
         updatePlayerList(players); showGameScreen();
     });
-    socket.on('roomJoined', ({ roomId, players, decade }) => {
+    socket.on('roomJoined', ({ roomId, players, decade, duration }) => {
         currentRoomId = roomId; $('currentRoomId').textContent = roomId; $('decadeDisplay').textContent = `Années ${decade}`;
+        currentDuration = duration;
         updatePlayerList(players); showGameScreen();
     });
     socket.on('playerListUpdated', updatePlayerList);
@@ -254,11 +303,16 @@
     socket.on('newSong', ({ youtubeId, startAt, duration }) => {
         if (!ytReady) return $('songStatus').textContent = 'Lecteur YouTube en cours de chargement...';
         
+        clearInterval(timerInterval);
         currentTitleFound = false;
         currentArtistFound = false;
+        currentDuration = duration;
 
-        $('songStatus').textContent = '🎧 À vous de jouer ! (Titre + Artiste = 30pts)';
+        // Reset UI
+        $('revealCard').classList.add('hidden');
         $('answerZone').style.display = 'block';
+        $('songStatus').textContent = '🎧 À vous de jouer !';
+        
         $('guessTitle').value = '';
         $('guessArtist').value = '';
         $('guessTitle').disabled = false;
@@ -270,18 +324,53 @@
         $('submitAnswerBtn').textContent = '✅ Valider mes réponses';
         $('submitAnswerBtn').className = '';
         
+        $('revealBtn').classList.remove('hidden');
         $('revealBtn').disabled = false;
+
+        // Démarrer le Timer
+        $('timerWrapper').classList.remove('hidden');
+        startTimer(duration);
+
+        // Lancer YouTube
         ytPlayer.loadVideoById({ videoId: youtubeId, startSeconds: startAt });
-        
-        setTimeout(() => { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, duration * 1000);
     });
+
+    // --- Gestion du Timer ---
+    function startTimer(duration) {
+        let timeLeft = duration;
+        $('timerFill').style.width = '100%';
+        $('timerFill').style.background = 'linear-gradient(90deg, var(--primary), #ec4899)';
+        $('timerSeconds').textContent = timeLeft + 's';
+
+        timerInterval = setInterval(() => {
+            timeLeft -= 0.1;
+            if (timeLeft <= 0) {
+                timeLeft = 0;
+                clearInterval(timerInterval);
+                $('timerFill').style.width = '0%';
+                $('timerSeconds').textContent = '0s';
+                
+                // Fin du temps : on coupe le son et on révèle automatiquement
+                if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+                socket.emit('revealAnswer', currentRoomId);
+            } else {
+                const pct = (timeLeft / duration) * 100;
+                $('timerFill').style.width = pct + '%';
+                $('timerSeconds').textContent = Math.ceil(timeLeft) + 's';
+                
+                // Changer la couleur en rouge quand il reste moins de 5 secondes
+                if (timeLeft <= 5) {
+                    $('timerFill').style.background = 'var(--danger)';
+                }
+            }
+        }, 100);
+    }
 
     // --- Gestion de la réponse avec effets visuels ---
     socket.on('answerResult', ({ pointsGagnes, titleFound, artistFound, total }) => {
         currentTitleFound = titleFound;
         currentArtistFound = artistFound;
 
-        // Mise à jour des champs
         if (titleFound) {
             $('guessTitle').disabled = true;
             $('guessTitle').value = '✅ Titre trouvé';
@@ -297,16 +386,14 @@
             $('submitAnswerBtn').textContent = '🌟 PARFAIT ! +30 points';
             $('submitAnswerBtn').className = 'btn-success';
             $('submitAnswerBtn').disabled = true;
-            $('songStatus').textContent = 'Bravo, tu as tout trouvé !';
+            $('songStatus').textContent = 'Bravo, tu as tout trouvé ! Attends la fin du chrono.';
             return;
         }
 
         if (pointsGagnes > 0) {
-            // Il a trouvé une partie
             $('submitAnswerBtn').textContent = titleFound ? '✅ Titre trouvé ! Cherche l\'artiste...' : '✅ Artiste trouvé ! Cherche le titre...';
             $('submitAnswerBtn').className = 'btn-warning';
         } else {
-            // Mauvaise réponse
             const zone = $('answerZone');
             zone.classList.add('shake');
             setTimeout(() => zone.classList.remove('shake'), 500);
@@ -323,10 +410,24 @@
         }
     });
 
+    // --- Révélation (Automatique ou manuelle) ---
     socket.on('songRevealed', ({ song, players }) => {
-        $('songStatus').innerHTML = `C'était : <strong style="color:var(--primary);">${song.title}</strong> par <strong style="color:var(--primary);">${song.artist}</strong>`;
+        clearInterval(timerInterval);
+        if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+        
+        // Cacher le jeu
         $('answerZone').style.display = 'none';
-        $('revealBtn').disabled = true;
+        $('timerWrapper').classList.add('hidden');
+        $('revealBtn').classList.add('hidden');
+        $('songStatus').textContent = 'La chanson était :';
+
+        // Afficher la carte avec la cover
+        const thumbnailUrl = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
+        $('revealCover').src = thumbnailUrl;
+        $('revealTitle').textContent = song.title;
+        $('revealArtist').textContent = song.artist;
+        
+        $('revealCard').classList.remove('hidden');
         updatePlayerList(players);
     });
 
@@ -335,6 +436,7 @@
         $('nextSongBtn').disabled = true;
         $('revealBtn').disabled = true;
         $('answerZone').style.display = 'none';
+        $('timerWrapper').classList.add('hidden');
     });
 
     socket.on('errorMsg', msg => $('errorMsg').textContent = msg);
@@ -344,14 +446,15 @@
         socket.emit('startNewSong', currentRoomId);
         $('songStatus').textContent = 'Chargement de la chanson...';
         $('answerZone').style.display = 'none';
-        $('revealBtn').disabled = true;
+        $('revealCard').classList.add('hidden');
+        $('revealBtn').classList.add('hidden');
+        $('timerWrapper').classList.add('hidden');
     };
 
     $('submitAnswerBtn').onclick = () => {
         const titleGuess = $('guessTitle').value.trim();
         const artistGuess = $('guessArtist').value.trim();
         
-        // On nettoie si le champ contient déjà le texte de validation
         const cleanTitle = (titleGuess === '✅ Titre trouvé') ? "" : titleGuess;
         const cleanArtist = (artistGuess === '✅ Artiste trouvé') ? "" : artistGuess;
 
@@ -362,8 +465,6 @@
 
     $('revealBtn').onclick = () => {
         socket.emit('revealAnswer', currentRoomId);
-        $('songStatus').textContent = 'Révélation...';
-        $('answerZone').style.display = 'none';
     };
 
     // --- Utils ---
