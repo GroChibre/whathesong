@@ -13,18 +13,36 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
-// 👇 FONCTION IA AVEC TIMEOUT (Sécurité anti-blocage) 👇
+// 👇 TABLEAUX DE PHRASES DE SECOURS (Au cas où l'IA ne répond pas)
+const FALLBACK_ROASTS = [
+    "Franchement, il fallait le faire exprès pour sortir ça ! 🤦‍♂️",
+    "Même mon grand-père aurait trouvé mieux ! 👴",
+    "C'était pas ça du tout, mais on apprécie l'effort ! 😂",
+    "Tu as confondu avec une autre chanson là, non ? 🤔",
+    "Aïe... ça pique un peu les oreilles cette réponse ! 🙉",
+    "Le vrai titre était beaucoup plus simple que ça... 😅",
+    "On dirait que tu as tapé au hasard ! 🎲"
+];
+
+const FALLBACK_HINTS = [
+    "C'est un tube incontournable... à toi de deviner ! 🤫",
+    "Le nom de l'artiste commence par une lettre de l'alphabet ! 🔤",
+    "Cette chanson passait en boucle à la radio ! 📻",
+    "Le clip de cette chanson est très célèbre sur YouTube ! 📺",
+    "C'est un classique de la catégorie ! 🎸"
+];
+
+// 👇 NOUVELLE FONCTION IA AVEC MESSAGES D'ERREUR DÉTAILLÉS 👇
 async function callGemini(prompt) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-        console.log("⚠️ Pas de clé GEMINI_API_KEY.");
+        console.log("⚠️ ERREUR IA : Pas de clé GEMINI_API_KEY trouvée.");
         return null;
     }
 
     try {
-        // On crée un chronomètre de 5 secondes max
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 sec max
 
         const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
             method: 'POST',
@@ -36,26 +54,34 @@ async function callGemini(prompt) {
         clearTimeout(timeoutId);
         const data = await response.json();
         
+        // 👇 SI GOOGLE RENVOIE UNE ERREUR (Quota, clé invalide...)
+        if (data.error) {
+            console.error("❌ ERREUR API GOOGLE :", data.error.message);
+            return null;
+        }
+
         if (data.candidates && data.candidates.length > 0) {
             return data.candidates[0].content.parts[0].text.trim();
         }
         return null;
     } catch (e) {
-        console.error("❌ Erreur IA (Timeout ou réseau)");
-        return null; // Si erreur, on renvoie null pour utiliser la phrase de secours
+        console.error("❌ ERREUR RÉSEAU/IA (Timeout)");
+        return null;
     }
 }
 
 async function generateRoast(guess, realTitle, realArtist) {
-    const prompt = `L'utilisateur a répondu "${guess}" à la chanson "${realTitle}" de "${realArtist}". Fais un roast (vanne) drôle, taquin et très court (maximum 15 mots) en français pour lui dire qu'il est complètement à côté de la plaque.`;
+    const prompt = `L'utilisateur a répondu "${guess}" à la chanson "${realTitle}" de "${realArtist}". Fais un roast (vanne) drôle, taquin et très court (maximum 15 mots) en français.`;
     const result = await callGemini(prompt);
-    return result || "Franchement, il fallait le faire exprès pour sortir ça ! 🤦‍♂️";
+    // Si l'IA échoue, on prend une phrase au hasard dans la liste
+    return result || FALLBACK_ROASTS[Math.floor(Math.random() * FALLBACK_ROASTS.length)];
 }
 
 async function generateHint(realTitle, realArtist) {
     const prompt = `Donne un indice sur la chanson "${realTitle}" de "${realArtist}". L'indice doit être court (max 20 mots) et ne doit ABSOLUMENT PAS contenir le titre exact ou le nom de l'artiste.`;
     const result = await callGemini(prompt);
-    return result || "C'est un titre très connu... Le nom de l'artiste commence par une lettre de l'alphabet ! 🤫";
+    // Si l'IA échoue, on prend une phrase au hasard dans la liste
+    return result || FALLBACK_HINTS[Math.floor(Math.random() * FALLBACK_HINTS.length)];
 }
 
 const MONGO_URI = process.env.MONGODB_URI;
@@ -99,7 +125,7 @@ async function authenticate(req, res, next) {
 }
 function isRoot(req, res, next) { if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' }); next(); }
 
-// --- ROUTES API ADMIN ---
+// --- ROUTES API ADMIN & JEU ---
 app.post('/api/admin/login', async (req, res) => {
     const { username, password } = req.body;
     const user = await Admin.findOne({ username });
@@ -244,7 +270,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 👇 ROUTE INDICE SÉCURISÉE 👇
   socket.on('askHint', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) {
@@ -260,18 +285,13 @@ io.on('connection', (socket) => {
         return;
     }
 
-    // On fait payer 5 points
     player.score = Math.max(0, player.score - 5);
     progress.usedHint = true;
     room.playerProgress[socket.id] = progress;
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
 
     socket.emit('hintLoading');
-    
-    // On attend la réponse de l'IA (qui a un timeout de 5s max)
     const hint = await generateHint(room.currentSong.title, room.currentSong.artist);
-    
-    // On envoie TOUJOURS la réponse (même si c'est la phrase de secours)
     socket.emit('hintReceived', { hint });
   });
 
