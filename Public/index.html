@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🎵 WhatheSong</title>
-    <!-- Favicon avec Emoji -->
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
     
     <style>
@@ -64,7 +63,9 @@
 
         .answer-zone { background: rgba(0,0,0,0.3); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; text-align: left; }
         .answer-zone input { margin-bottom: 12px; }
-        .cover-img { width: 100%; max-width: 250px; border-radius: 12px; margin-bottom: 15px; background: var(--bg); }
+        
+        /* 👇 COVER IMAGE AVEC FOND DE SECOURS 👇 */
+        .cover-img { width: 100%; max-width: 250px; border-radius: 12px; margin-bottom: 15px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); aspect-ratio: 1/1; object-fit: cover; }
         
         .shake { animation: shake 0.5s; border-color: var(--danger) !important; }
         @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
@@ -145,10 +146,9 @@
                 <div id="player" style="display:none;"></div>
                 
                 <div id="revealCard" class="hidden" style="background: rgba(0,0,0,0.4); padding: 20px; border-radius: 16px; margin-bottom: 20px;">
-                    <img id="revealCover" src="" class="cover-img">
+                    <img id="revealCover" src="" class="cover-img" alt="Cover">
                     <div id="revealTitle" style="font-size: 1.4rem; font-weight: 800;"></div>
                     <div id="revealArtist" style="color: var(--primary);"></div>
-                    <!-- Bouton Prêt -->
                     <button id="readyBtn" class="btn-success" style="margin-top: 15px; display: none;">⏭️ Prêt pour la suite (0/0)</button>
                 </div>
                 
@@ -414,6 +414,21 @@
         }, 2000);
     });
 
+    // 👇 FONCTION DE SECOURS POUR LA COVER 👇
+    async function getAlbumCover(title, artist, youtubeId) {
+        try {
+            const query = encodeURIComponent(`${artist} ${title}`);
+            const response = await fetch(`https://itunes.apple.com/search?term=${query}&entity=song&limit=1`);
+            const data = await response.json();
+            if (data.results && data.results.length > 0) {
+                let artworkUrl = data.results[0].artworkUrl100;
+                if (artworkUrl) return artworkUrl.replace('100x100bb', '600x600bb');
+            }
+        } catch (e) { console.warn("Recherche iTunes échouée, on utilise YouTube."); }
+        // Si iTunes ne trouve rien, on prend l'image de la vidéo YouTube en haute qualité
+        return `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`; 
+    }
+
     socket.on('songRevealed', async ({ song, players }) => {
         clearInterval(timerInterval); if (ytPlayer) ytPlayer.pauseVideo();
         $('answerZone').style.display = 'none'; 
@@ -422,16 +437,17 @@
         
         $('revealCard').classList.remove('hidden');
         
-        try {
-            const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(song.artist + ' ' + song.title)}&entity=song&limit=1`);
-            const data = await res.json();
-            if (data.results.length > 0) $('revealCover').src = data.results[0].artworkUrl100.replace('100x100bb', '400x400bb');
-        } catch(e) { $('revealCover').src = ''; }
-        
+        // On affiche le titre/artiste, et on met une image transparente en attendant la cover
+        $('revealCover').style.opacity = '0.5';
         $('revealTitle').textContent = song.title;
         $('revealArtist').textContent = song.artist;
         updatePlayerList(players);
         
+        // On cherche la cover (iTunes ou YouTube en secours)
+        const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId);
+        $('revealCover').src = coverUrl;
+        $('revealCover').style.opacity = '1';
+
         // 👇 Affichage du bouton Prêt
         $('readyBtn').style.display = 'block';
         $('readyBtn').disabled = false;
@@ -441,11 +457,10 @@
     socket.on('readyCount', (count) => {
         const total = document.querySelectorAll('#playerList li').length;
         $('readyBtn').textContent = `⏭️ Prêt pour la suite (${count}/${total})`;
-        if(count > 0) $('readyBtn').disabled = true; // Désactivé une fois cliqué
+        if(count > 0) $('readyBtn').disabled = true;
     });
 
     socket.on('allReady', () => {
-        // Tout le monde est prêt, on lance la suite !
         $('revealCard').classList.add('hidden');
         $('songStatus').textContent = 'Chargement de la suite...';
         socket.emit('startNewSong', currentRoomId);
