@@ -63,12 +63,12 @@
         .admin-link:hover { color: var(--primary); transform: rotate(90deg) scale(1.1); }
 
         /* Inputs & Boutons */
-        input, select { 
+        input[type="text"], select { 
             width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border-color); 
             background: rgba(0, 0, 0, 0.2); color: white; font-size: 1rem; transition: all 0.3s;
         }
-        input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 15px var(--primary-glow); }
-        input:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: line-through; border-color: transparent; background: rgba(255,255,255,0.02); }
+        input[type="text"]:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 15px var(--primary-glow); }
+        input[type="text"]:disabled { opacity: 0.5; cursor: not-allowed; text-decoration: line-through; border-color: transparent; background: rgba(255,255,255,0.02); }
 
         button {
             width: 100%; padding: 16px; border-radius: 12px; border: none; font-weight: 600; font-size: 1.05rem;
@@ -110,11 +110,26 @@
         /* Zone de jeu */
         .game-area { text-align: center; }
         
-        /* Barre de temps */
-        .timer-wrapper { margin-bottom: 20px; text-align: left; }
+        /* Barre de temps & Volume */
+        .top-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 20px; }
+        
+        .timer-wrapper { flex: 1; text-align: left; }
         .timer-text { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-dim); margin-bottom: 8px; font-weight: 600; }
         .timer-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; }
         .timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--primary), #ec4899); border-radius: 4px; transition: width 0.1s linear; }
+
+        /* Slider de Volume */
+        .volume-wrapper { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.2); padding: 8px 16px; border-radius: 12px; border: 1px solid var(--border-color); }
+        .volume-icon { font-size: 1.2rem; cursor: pointer; }
+        input[type="range"] {
+            -webkit-appearance: none; width: 80px; background: transparent; cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: var(--primary);
+            margin-top: -5px; box-shadow: 0 0 10px var(--primary-glow); transition: transform 0.1s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 
         #songStatus { font-size: 1.2rem; font-weight: 600; margin: 20px 0; min-height: 30px; }
 
@@ -132,8 +147,8 @@
         }
 
         .answer-zone label { font-size: 0.85rem; color: var(--text-dim); margin-bottom: 8px; display: block; font-weight: 600; }
-        .answer-zone input { margin-bottom: 16px; }
-        .answer-zone input.success-field { border-color: var(--success); box-shadow: 0 0 15px rgba(16, 185, 129, 0.3); color: var(--success); }
+        .answer-zone input[type="text"] { margin-bottom: 16px; }
+        .answer-zone input[type="text"].success-field { border-color: var(--success); box-shadow: 0 0 15px rgba(16, 185, 129, 0.3); color: var(--success); }
 
         /* Carte Révélation */
         #revealCard {
@@ -203,14 +218,21 @@
         
         <div class="game-area">
             
-            <!-- Barre de temps -->
-            <div id="timerWrapper" class="timer-wrapper hidden">
-                <div class="timer-text">
-                    <span>Temps restant</span>
-                    <span id="timerSeconds">20s</span>
+            <!-- Contrôles du haut : Timer + Volume -->
+            <div id="topControls" class="top-controls hidden">
+                <div class="timer-wrapper">
+                    <div class="timer-text">
+                        <span>Temps restant</span>
+                        <span id="timerSeconds">20s</span>
+                    </div>
+                    <div class="timer-bar">
+                        <div class="timer-fill" id="timerFill"></div>
+                    </div>
                 </div>
-                <div class="timer-bar">
-                    <div class="timer-fill" id="timerFill"></div>
+                <!-- Slider de volume -->
+                <div class="volume-wrapper">
+                    <span class="volume-icon" id="volumeIcon">🔊</span>
+                    <input type="range" id="volumeSlider" min="0" max="100" value="100">
                 </div>
             </div>
 
@@ -252,6 +274,39 @@
     let ytReady = false;
     let timerInterval = null;
 
+    // --- GESTION DU VOLUME ---
+    let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
+    $('volumeSlider').value = currentVolume;
+    updateVolumeIcon(currentVolume);
+
+    $('volumeSlider').addEventListener('input', (e) => {
+        currentVolume = parseInt(e.target.value);
+        localStorage.setItem('blindtest_volume', currentVolume);
+        updateVolumeIcon(currentVolume);
+        if (ytPlayer && ytPlayer.setVolume) {
+            ytPlayer.setVolume(currentVolume);
+        }
+    });
+
+    $('volumeIcon').addEventListener('click', () => {
+        // Mute/Unmute au clic sur l'icône
+        if (currentVolume > 0) {
+            currentVolume = 0;
+        } else {
+            currentVolume = 100;
+        }
+        $('volumeSlider').value = currentVolume;
+        localStorage.setItem('blindtest_volume', currentVolume);
+        updateVolumeIcon(currentVolume);
+        if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume);
+    });
+
+    function updateVolumeIcon(vol) {
+        if (vol === 0) $('volumeIcon').textContent = '🔇';
+        else if (vol < 50) $('volumeIcon').textContent = '🔉';
+        else $('volumeIcon').textContent = '🔊';
+    }
+
     // --- YouTube ---
     const tag = document.createElement('script');
     tag.src = "https://www.youtube.com/iframe_api";
@@ -262,7 +317,10 @@
             height: '0', width: '0',
             playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, rel: 0 },
             events: {
-                'onReady': () => { ytReady = true; },
+                'onReady': () => { 
+                    ytReady = true; 
+                    ytPlayer.setVolume(currentVolume); // Applique le volume sauvegardé
+                },
                 'onError': () => { $('songStatus').textContent = '⚠️ Vidéo indisponible.'; }
             }
         });
@@ -315,11 +373,12 @@
         
         $('revealBtn').classList.remove('hidden'); $('revealBtn').disabled = false;
 
-        // Démarrer le Timer
-        $('timerWrapper').classList.remove('hidden');
+        // Démarrer le Timer et afficher les contrôles (dont le volume)
+        $('topControls').classList.remove('hidden');
         startTimer(duration);
 
         ytPlayer.loadVideoById({ videoId: youtubeId, startSeconds: startAt });
+        ytPlayer.setVolume(currentVolume); // On force le volume à chaque nouvelle chanson
     });
 
     // --- Gestion du Timer ---
@@ -380,46 +439,35 @@
         }
     });
 
-    // 👇 NOUVELLE FONCTION POUR RÉCUPÉRER LA COVER ITUNES 👇
+    // --- Récupération Cover iTunes ---
     async function getAlbumCover(title, artist) {
         try {
-            // On construit l'URL de recherche iTunes (sans clé API)
             const query = encodeURIComponent(`${artist} ${title}`);
             const response = await fetch(`https://itunes.apple.com/search?term=${query}&entity=song&limit=1`);
             const data = await response.json();
-            
             if (data.results && data.results.length > 0) {
-                // On récupère l'URL de l'image et on la passe en haute résolution (600x600)
                 let artworkUrl = data.results[0].artworkUrl100;
-                if (artworkUrl) {
-                    return artworkUrl.replace('100x100bb', '600x600bb');
-                }
+                if (artworkUrl) return artworkUrl.replace('100x100bb', '600x600bb');
             }
-        } catch (e) {
-            console.warn("Impossible de récupérer la cover iTunes", e);
-        }
-        // Si ça échoue, on met une image par défaut ou on garde la cover YouTube
+        } catch (e) { console.warn("Erreur cover iTunes", e); }
         return `https://img.youtube.com/vi/default/hqdefault.jpg`; 
     }
 
-    // --- Révélation (Automatique ou manuelle) ---
     socket.on('songRevealed', async ({ song, players }) => {
         clearInterval(timerInterval);
         if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
         
         $('answerZone').style.display = 'none';
-        $('timerWrapper').classList.add('hidden');
+        $('topControls').classList.add('hidden');
         $('revealBtn').classList.add('hidden');
         $('songStatus').textContent = 'La chanson était :';
 
-        // On affiche un loader en attendant la cover
-        $('revealCover').src = ''; // Vide pour l'instant
+        $('revealCover').src = ''; 
         $('revealCover').alt = 'Chargement...';
         $('revealTitle').textContent = song.title;
         $('revealArtist').textContent = song.artist;
         $('revealCard').classList.remove('hidden');
 
-        // 👇 APPEL À LA FONCTION POUR LA COVER ITUNES 👇
         const coverUrl = await getAlbumCover(song.title, song.artist);
         $('revealCover').src = coverUrl;
         
@@ -429,7 +477,7 @@
     socket.on('gameOver', (msg) => {
         $('songStatus').textContent = msg;
         $('nextSongBtn').disabled = true; $('revealBtn').disabled = true;
-        $('answerZone').style.display = 'none'; $('timerWrapper').classList.add('hidden');
+        $('answerZone').style.display = 'none'; $('topControls').classList.add('hidden');
     });
 
     socket.on('errorMsg', msg => $('errorMsg').textContent = msg);
@@ -441,7 +489,7 @@
         $('answerZone').style.display = 'none';
         $('revealCard').classList.add('hidden');
         $('revealBtn').classList.add('hidden');
-        $('timerWrapper').classList.add('hidden');
+        $('topControls').classList.add('hidden');
     };
 
     $('submitAnswerBtn').onclick = () => {
