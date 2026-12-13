@@ -27,6 +27,15 @@
         .create-zone { background: rgba(0,0,0,0.2); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; }
         .row-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+        /* 👇 NOUVEAU STYLE POUR LES BOUTONS DE CATÉGORIE 👇 */
+        .category-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+        .cat-btn { 
+            background: rgba(255,255,255,0.05); border: 1px solid var(--border); padding: 8px 16px; 
+            border-radius: 20px; font-size: 0.9rem; cursor: pointer; transition: 0.2s; color: var(--dim); width: auto;
+        }
+        .cat-btn:hover { background: rgba(255,255,255,0.1); color: white; }
+        .cat-btn.active { background: var(--primary); border-color: var(--primary); color: white; box-shadow: 0 0 15px var(--primary-glow); }
+
         .game-layout { display: flex; gap: 24px; align-items: flex-start; }
         .main-area { flex: 1; min-width: 0; text-align: center; }
         .sidebar { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 15px; }
@@ -112,8 +121,18 @@
         </div>
         <div class="create-zone">
             <h3>Créer une partie</h3>
+            
+            <label style="font-size: 0.85rem; color: var(--dim); margin-bottom: 8px; display: block;">Choisir les thèmes (plusieurs possibles)</label>
+            <div id="categoryGrid" class="category-grid"></div>
+
             <div class="row-inputs">
-                <select id="setupCategory"></select>
+                <select id="setupSongCount">
+                    <option value="10">🎵 10 musiques</option>
+                    <option value="20" selected>🎵 20 musiques</option>
+                    <option value="30">🎵 30 musiques</option>
+                    <option value="50">🎵 50 musiques</option>
+                    <option value="0">🎵 Illimité</option>
+                </select>
                 <select id="setupDuration">
                     <option value="10">⏱️ 10 sec</option>
                     <option value="20" selected>⏱️ 20 sec</option>
@@ -137,7 +156,10 @@
 
     <div id="gameScreen" class="hidden">
         <div id="roomInfo">
-            <span>Salle : <strong id="currentRoomId" style="color: var(--primary);"></strong></span>
+            <div>
+                <span>Salle : <strong id="currentRoomId" style="color: var(--primary);"></strong></span>
+                <span id="songCounter" class="badge hidden" style="margin-left: 10px;">0/0</span>
+            </div>
             <span class="badge" id="modeDisplay">Mode ...</span>
         </div>
         
@@ -220,8 +242,10 @@
     let timerInterval = null;
     let audioCtx = null;
     let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
-    let hintTimeout = null; // 👈 Pour gérer le blocage du bouton
+    let hintTimeout = null;
+    let selectedCategories = []; // 👈 Tableau pour stocker les catégories choisies
 
+    // --- GESTION DU VOLUME ---
     $('volumeSlider').value = currentVolume;
     updateVolumeIcon(currentVolume);
     $('volumeSlider').addEventListener('input', (e) => { currentVolume = parseInt(e.target.value); localStorage.setItem('blindtest_volume', currentVolume); updateVolumeIcon(currentVolume); if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume); });
@@ -231,10 +255,25 @@
     function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); }
     function playSound(type) { if (!audioCtx) return; const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); if (type === 'success') { osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1); gain.gain.setValueAtTime(0.5, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3); osc.start(); osc.stop(audioCtx.currentTime + 0.3); } else if (type === 'fail') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.2); gain.gain.setValueAtTime(0.5, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3); osc.start(); osc.stop(audioCtx.currentTime + 0.3); } else if (type === 'tick') { osc.type = 'square'; osc.frequency.setValueAtTime(800, audioCtx.currentTime); gain.gain.setValueAtTime(0.1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05); osc.start(); osc.stop(audioCtx.currentTime + 0.05); } }
 
+    // 👇 CHARGEMENT DES CATÉGORIES SOUS FORME DE BOUTONS 👇
     fetch('/api/categories').then(r => r.json()).then(cats => {
-        const select = $('setupCategory');
-        select.innerHTML = '';
-        cats.forEach(c => { const opt = document.createElement('option'); opt.value = c.name; opt.textContent = c.name; select.appendChild(opt); });
+        const grid = $('categoryGrid');
+        grid.innerHTML = '';
+        cats.forEach(c => { 
+            const btn = document.createElement('button');
+            btn.className = 'cat-btn';
+            btn.textContent = c.name;
+            btn.onclick = () => {
+                if (selectedCategories.includes(c.name)) {
+                    selectedCategories = selectedCategories.filter(name => name !== c.name);
+                    btn.classList.remove('active');
+                } else {
+                    selectedCategories.push(c.name);
+                    btn.classList.add('active');
+                }
+            };
+            grid.appendChild(btn);
+        });
     });
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -243,7 +282,24 @@
     if (window.YT && window.YT.Player) { onYouTubeIframeAPIReady(); } else { const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag); }
     window.onYouTubeIframeAPIReady = () => { ytPlayer = new YT.Player('player', { height: '0', width: '0', playerVars: { autoplay: 0, controls: 0 }, events: { 'onReady': () => { ytReady = true; ytPlayer.setVolume(currentVolume); } } }); };
 
-    $('createRoomBtn').onclick = () => { initAudio(); playerName = $('playerName').value.trim(); if (!playerName) return $('errorMsg').textContent = 'Choisis un pseudo.'; socket.emit('createRoom', { playerName, avatar: $('playerAvatar').value, category: $('setupCategory').value, duration: parseInt($('setupDuration').value), mode: $('setupMode').value }); };
+    $('createRoomBtn').onclick = () => { 
+        initAudio(); 
+        playerName = $('playerName').value.trim(); 
+        if (!playerName) return $('errorMsg').textContent = 'Choisis un pseudo.'; 
+        if (selectedCategories.length === 0) return $('errorMsg').textContent = 'Choisis au moins un thème !'; 
+        
+        const maxSongs = parseInt($('setupSongCount').value);
+        
+        socket.emit('createRoom', { 
+            playerName, 
+            avatar: $('playerAvatar').value, 
+            categories: selectedCategories, // 👈 On envoie le tableau
+            duration: parseInt($('setupDuration').value), 
+            mode: $('setupMode').value,
+            maxSongs: maxSongs // 👈 On envoie la limite
+        }); 
+    };
+    
     $('joinRoomBtn').onclick = () => { initAudio(); playerName = $('playerName').value.trim(); const roomId = $('roomCodeInput').value.trim().toUpperCase(); if (!playerName || !roomId) return $('errorMsg').textContent = 'Pseudo et code requis.'; socket.emit('joinRoom', { roomId, playerName, avatar: $('playerAvatar').value }); };
     $('playAgainBtn').onclick = () => { location.reload(); };
 
@@ -254,7 +310,7 @@
     socket.on('roomCreated', (data) => { initRoom(data); });
     socket.on('roomJoined', (data) => { initRoom(data); });
 
-    function initRoom({ roomId, players, category, mode }) {
+    function initRoom({ roomId, players, categories, mode }) {
         currentRoomId = roomId;
         $('currentRoomId').textContent = roomId;
         $('modeDisplay').textContent = mode === 'normal' ? 'Normal' : (mode === 'subite' ? 'Mort Subite' : 'Quitte ou Double');
@@ -270,11 +326,21 @@
 
     socket.on('playerListUpdated', updatePlayerList);
 
-    socket.on('newSong', ({ youtubeId, startAt, duration }) => {
+    socket.on('newSong', ({ youtubeId, startAt, duration, currentCount, maxSongs }) => {
         if (!ytReady) { $('songStatus').textContent = 'Chargement du lecteur...'; setTimeout(() => socket.emit('startNewSong', currentRoomId), 1000); return; }
         
         clearInterval(timerInterval);
-        if(hintTimeout) clearTimeout(hintTimeout); // Reset timeout indice
+        if(hintTimeout) clearTimeout(hintTimeout);
+        
+        // 👇 MISE À JOUR DU COMPTEUR DE MUSIQUES 👇
+        if (maxSongs < 9999) {
+            $('songCounter').classList.remove('hidden');
+            $('songCounter').textContent = `Musique ${currentCount} / ${maxSongs}`;
+        } else {
+            $('songCounter').classList.remove('hidden');
+            $('songCounter').textContent = `Musique ${currentCount}`;
+        }
+
         $('revealCard').classList.add('hidden'); 
         $('readyBtn').style.display = 'none';
         $('answerZone').style.display = 'block';
@@ -303,14 +369,11 @@
         ytPlayer.setVolume(currentVolume);
     });
 
-    // 👇 GESTION DU BOUTON INDICE (avec sécurité) 👇
     $('hintBtn').onclick = () => {
         initAudio();
         $('hintBtn').disabled = true;
         $('hintBtn').textContent = '⏳...';
         socket.emit('askHint', currentRoomId);
-
-        // Si le serveur ne répond pas en 6 secondes, on débloque
         hintTimeout = setTimeout(() => {
             if ($('hintBtn').textContent === '⏳...') {
                 $('hintDisplay').style.display = 'block';
@@ -320,11 +383,7 @@
         }, 6000);
     };
 
-    socket.on('hintLoading', () => {
-        $('hintDisplay').style.display = 'block';
-        $('hintDisplay').textContent = "L'IA réfléchit à un indice... 🤖";
-    });
-
+    socket.on('hintLoading', () => { $('hintDisplay').style.display = 'block'; $('hintDisplay').textContent = "L'IA réfléchit à un indice... 🤖"; });
     socket.on('hintReceived', ({ hint }) => {
         if(hintTimeout) clearTimeout(hintTimeout);
         $('hintDisplay').style.display = 'block';
