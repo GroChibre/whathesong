@@ -2,12 +2,17 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const fs = require('fs');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
+app.use(express.json()); // Pour lire les données du formulaire admin
 app.use(express.static(path.join(__dirname, 'Public')));
+
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
+const SONGS_FILE = path.join(__dirname, 'songs.json');
 
 // 🎵 LA PLAYLIST
 const SONGS = [
@@ -31,113 +36,119 @@ const SONGS = [
   { id: '10_2', title: 'Get Lucky', artist: 'Daft Punk', decade: '2010', youtubeId: '5NV6Rdv1a3I', startAt: 20 },
   { id: '10_3', title: 'Shape of You', artist: 'Ed Sheeran', decade: '2010', youtubeId: 'JGwWNGJdvx8', startAt: 25 },
 ];
+// Charger les chansons ajoutées via l'admin (si le fichier existe)
+if (fs.existsSync(SONGS_FILE)) {
+    try {
+        const customSongs = JSON.parse(fs.readFileSync(SONGS_FILE, 'utf8'));
+        SONGS = SONGS.concat(customSongs);
+    } catch (e) {
+        console.error("Erreur de lecture du fichier songs.json", e);
+    }
+}
 
 const rooms = new Map();
 
-io.on('connection', (socket) => {
-  console.log('Joueur connecté:', socket.id);
+// --- ROUTES ADMIN ---
+// Route pour récupérer les stats (salles actives)
+app.post('/api/admin/stats', (req, res) => {
+    if (req.body.password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Mot de passe incorrect' });
+    res.json({ rooms: rooms.size });
+});
 
-  // --- Créer une salle (avec choix de la décennie) ---
+// Route pour ajouter une chanson
+app.post('/api/admin/add-song', (req, res) => {
+    if (req.body.password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Mot de passe incorrect' });
+
+    const { title, artist, decade, youtubeUrl } = req.body;
+
+    // Extraire l'ID YouTube depuis l'URL
+    let videoId = null;
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+    const match = youtubeUrl.match(regExp);
+    if (match && match[2].length === 11) {
+        videoId = match[2];
+    } else {
+        return res.status(400).json({ error: 'Lien YouTube invalide' });
+    }
+
+    const newSong = {
+        id: 'custom_' + Date.now(),
+        title,
+        artist,
+        decade,
+        youtubeId: videoId,
+        startAt: 15 // On met un startAt par défaut à 15s
+    };
+
+    SONGS.push(newSong);
+
+    // Sauvegarder dans le fichier songs.json
+    try {
+        const customSongs = SONGS.filter(s => s.id.startsWith('custom_'));
+        fs.writeFileSync(SONGS_FILE, JSON.stringify(customSongs, null, 2));
+        res.json({ success: true, message: 'Chanson ajoutée avec succès !' });
+    } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: 'Erreur lors de la sauvegarde' });
+    }
+});
+
+
+// --- LOGIQUE DU JEU (SOCKET.IO) ---
+io.on('connection', (socket) => {
+  // ... (Le code des sockets reste exactement le même qu'avant)
   socket.on('createRoom', ({ playerName, decade }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-    rooms.set(roomId, {
-      players: new Map(),
-      currentSong: null,
-      buzzedPlayerId: null,
-      usedSongIds: new Set(),
-      decade: decade // On fixe la décennie pour toute la partie !
-    });
+    rooms.set(roomId, { players: new Map(), currentSong: null, buzzedPlayerId: null, usedSongIds: new Set(), decade });
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
-    
-    // On envoie la décennie aux joueurs
     socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
 
-  // --- Rejoindre une salle ---
   socket.on('joinRoom', ({ roomId, playerName }) => {
-    if (!rooms.has(roomId)) {
-      return socket.emit('errorMsg', 'Cette salle n\'existe pas.');
-    }
+    if (!rooms.has(roomId)) return socket.emit('errorMsg', 'Cette salle n\'existe pas.');
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
-    
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-    
-    // On envoie aussi la décennie à celui qui rejoint
     socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
 
-  // --- Lancer une nouvelle chanson ---
   socket.on('startNewSong', (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
-
-    // On pioche uniquement dans la décennie de la salle
-    const availableSongs = SONGS.filter(s => 
-      s.decade === room.decade && !room.usedSongIds.has(s.id)
-    );
-
-    if (availableSongs.length === 0) {
-      return io.to(roomId).emit('gameOver', `Toutes les chansons des années ${room.decade} ont été jouées !`);
-    }
+    const availableSongs = SONGS.filter(s => s.decade === room.decade && !room.usedSongIds.has(s.id));
+    if (availableSongs.length === 0) return io.to(roomId).emit('gameOver', `Toutes les chansons des années ${room.decade} ont été jouées !`);
     
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song.id);
     room.currentSong = song;
     room.buzzedPlayerId = null;
-
-    io.to(roomId).emit('newSong', {
-      youtubeId: song.youtubeId,
-      startAt: song.startAt,
-      duration: 20,
-    });
+    io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: 20 });
   });
 
-  // --- Un joueur buzz ---
   socket.on('buzz', ({ roomId }) => {
     const room = rooms.get(roomId);
     if (!room || room.buzzedPlayerId) return;
     room.buzzedPlayerId = socket.id;
-    const player = room.players.get(socket.id);
-    io.to(roomId).emit('playerBuzzed', player.name);
+    io.to(roomId).emit('playerBuzzed', room.players.get(socket.id).name);
   });
 
-  // --- Validation de la réponse (Titre OU Artiste) ---
   socket.on('submitAnswer', ({ roomId, answer }) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
-
-    // On met tout en minuscule et on nettoie les espaces
     const guess = answer.trim().toLowerCase();
     const title = room.currentSong.title.toLowerCase();
-    
-    // Pour l'artiste, on retire les "feat." ou "ft." pour faciliter la validation
     const artist = room.currentSong.artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
-
-    // La réponse est correcte si elle correspond au titre OU à l'artiste
-    // (ou si elle est contenue dedans, ex: "Britney" pour "Britney Spears")
     const isCorrect = (guess === title || guess === artist || title.includes(guess) || artist.includes(guess));
     
     const buzzedPlayer = room.players.get(room.buzzedPlayerId);
-
     if (isCorrect && buzzedPlayer) {
       buzzedPlayer.score += 1;
-      io.to(roomId).emit('songRevealed', {
-        correct: true,
-        song: room.currentSong,
-        playerName: buzzedPlayer.name,
-        players: getPlayersList(roomId),
-      });
+      io.to(roomId).emit('songRevealed', { correct: true, song: room.currentSong, playerName: buzzedPlayer.name, players: getPlayersList(roomId) });
     } else {
-      io.to(roomId).emit('songRevealed', {
-        correct: false,
-        song: room.currentSong,
-        playerName: buzzedPlayer ? buzzedPlayer.name : 'Personne',
-        players: getPlayersList(roomId),
-      });
+      io.to(roomId).emit('songRevealed', { correct: false, song: room.currentSong, playerName: buzzedPlayer ? buzzedPlayer.name : 'Personne', players: getPlayersList(roomId) });
     }
     room.currentSong = null;
     room.buzzedPlayerId = null;
@@ -146,12 +157,7 @@ io.on('connection', (socket) => {
   socket.on('revealAnswer', (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
-    io.to(roomId).emit('songRevealed', {
-      correct: null,
-      song: room.currentSong,
-      playerName: null,
-      players: getPlayersList(roomId),
-    });
+    io.to(roomId).emit('songRevealed', { correct: null, song: room.currentSong, playerName: null, players: getPlayersList(roomId) });
     room.currentSong = null;
     room.buzzedPlayerId = null;
   });
@@ -160,11 +166,8 @@ io.on('connection', (socket) => {
     for (const [roomId, room] of rooms.entries()) {
       if (room.players.has(socket.id)) {
         room.players.delete(socket.id);
-        if (room.players.size === 0) {
-          rooms.delete(roomId);
-        } else {
-          io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-        }
+        if (room.players.size === 0) rooms.delete(roomId);
+        else io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
         break;
       }
     }
@@ -178,6 +181,4 @@ function getPlayersList(roomId) {
 }
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`Serveur en écoute sur http://localhost:${PORT}`);
-});
+server.listen(PORT, () => console.log(`Serveur sur http://localhost:${PORT}`));
