@@ -8,7 +8,13 @@
         body { font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(circle at top, #1e1e3a 0%, #0f0f1a 60%); color: #e5e5f0; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
         .container { width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
         .hidden { display: none !important; }
-        h1 { text-align: center; margin-top: 0; font-size: 1.6rem; }
+        
+        /* En-tête avec bouton Admin */
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+        .header h1 { margin: 0; font-size: 1.6rem; }
+        .admin-link { text-decoration: none; font-size: 1.4rem; color: #2a2a4a; transition: color 0.2s, transform 0.2s; cursor: pointer; }
+        .admin-link:hover { color: #6366f1; transform: rotate(45deg); }
+
         .form-group { margin-bottom: 16px; }
         input, button, select { font-family: inherit; font-size: 1rem; width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #2a2a4a; box-sizing: border-box; }
         input, select { background: #0f0f1a; color: #e5e5f0; }
@@ -18,14 +24,18 @@
         button:disabled { opacity: 0.5; cursor: not-allowed; }
         .secondary { background: #2a2a4a; }
         .secondary:hover:not(:disabled) { background: #3a3a5a; }
+        
         .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
         .actions .full { grid-column: span 2; }
+        
         #roomInfo { display: flex; justify-content: space-between; align-items: center; background: #0f0f1a; padding: 10px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 1rem; border: 1px solid #2a2a4a; }
         .badge { background: #6366f1; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; }
+        
         #playerList { list-style: none; padding: 0; margin: 16px 0; background: #0f0f1a; border-radius: 8px; padding: 8px 16px; max-height: 200px; overflow-y: auto; border: 1px solid #2a2a4a; }
         #playerList li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #2a2a4a; }
         #playerList li:last-child { border-bottom: none; }
         .score { font-weight: bold; color: #6366f1; font-size: 1.2rem; }
+        
         .game-area { text-align: center; }
         #songStatus { font-size: 1.2rem; min-height: 40px; margin: 16px 0; font-weight: 500; }
         #buzzBtn { background: #ec4899; font-size: 1.3rem; padding: 20px; }
@@ -33,14 +43,19 @@
         #revealBtn { background: #ef4444; }
         #revealBtn:hover:not(:disabled) { background: #f87171; }
         
-        /* Style pour le menu de création */
+        /* Style pour les menus de création/rejoindre */
         .create-zone { background: #0f0f1a; padding: 16px; border-radius: 8px; border: 1px solid #2a2a4a; margin-bottom: 20px; }
         .create-zone h3 { margin: 0 0 10px 0; font-size: 1rem; color: #8888a0; text-transform: uppercase; }
     </style>
 </head>
 <body>
 <div class="container">
-    <h1>🎵 Blind Test</h1>
+    
+    <!-- En-tête avec le bouton caché vers l'admin -->
+    <div class="header">
+        <h1>🎵 Blind Test</h1>
+        <a href="/admin.html" class="admin-link" title="Panneau d'administration">⚙️</a>
+    </div>
 
     <!-- Écran de connexion -->
     <div id="loginScreen">
@@ -79,7 +94,7 @@
         
         <div class="game-area">
             <div id="songStatus">En attente de la première chanson...</div>
-            <div id="player" style="display:none;"></div>
+            <div id="player" style="display:none;"></div> <!-- Lecteur YouTube caché -->
             
             <div class="actions" style="margin-bottom: 10px;">
                 <button id="nextSongBtn" class="full" style="padding: 16px; font-size: 1.1rem;">▶ Lancer la chanson</button>
@@ -180,6 +195,7 @@
         }
         songStatus.textContent = '🎧 À vous de jouer !';
         buzzBtn.disabled = false;
+        revealBtn.disabled = false;
         ytPlayer.loadVideoById({ videoId: youtubeId, startSeconds: startAt });
         
         setTimeout(() => {
