@@ -13,6 +13,51 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
+// 👇 FONCTION IA AVEC TIMEOUT (Sécurité anti-blocage) 👇
+async function callGemini(prompt) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+        console.log("⚠️ Pas de clé GEMINI_API_KEY.");
+        return null;
+    }
+
+    try {
+        // On crée un chronomètre de 5 secondes max
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+            signal: controller.signal
+        });
+        
+        clearTimeout(timeoutId);
+        const data = await response.json();
+        
+        if (data.candidates && data.candidates.length > 0) {
+            return data.candidates[0].content.parts[0].text.trim();
+        }
+        return null;
+    } catch (e) {
+        console.error("❌ Erreur IA (Timeout ou réseau)");
+        return null; // Si erreur, on renvoie null pour utiliser la phrase de secours
+    }
+}
+
+async function generateRoast(guess, realTitle, realArtist) {
+    const prompt = `L'utilisateur a répondu "${guess}" à la chanson "${realTitle}" de "${realArtist}". Fais un roast (vanne) drôle, taquin et très court (maximum 15 mots) en français pour lui dire qu'il est complètement à côté de la plaque.`;
+    const result = await callGemini(prompt);
+    return result || "Franchement, il fallait le faire exprès pour sortir ça ! 🤦‍♂️";
+}
+
+async function generateHint(realTitle, realArtist) {
+    const prompt = `Donne un indice sur la chanson "${realTitle}" de "${realArtist}". L'indice doit être court (max 20 mots) et ne doit ABSOLUMENT PAS contenir le titre exact ou le nom de l'artiste.`;
+    const result = await callGemini(prompt);
+    return result || "C'est un titre très connu... Le nom de l'artiste commence par une lettre de l'alphabet ! 🤫";
+}
+
 const MONGO_URI = process.env.MONGODB_URI;
 
 mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS: 30000 })
@@ -20,28 +65,16 @@ mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS:
 .catch(err => console.error("❌ Erreur MongoDB:", err));
 
 // --- SCHÉMAS ---
-// 👇 MODIFICATION ICI : category devient un tableau de String [String]
-const SongSchema = new mongoose.Schema({ 
-    title: String, 
-    artist: String, 
-    category: [String], 
-    youtubeId: String, 
-    startAt: { type: Number, default: 15 } 
-});
+const SongSchema = new mongoose.Schema({ title: String, artist: String, category: [String], youtubeId: String, startAt: { type: Number, default: 15 } });
 const Song = mongoose.model('Song', SongSchema);
-
 const CategorySchema = new mongoose.Schema({ name: String });
 const Category = mongoose.model('Category', CategorySchema);
-
 const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true }, password: String, role: { type: String, default: 'admin' } });
 const Admin = mongoose.model('Admin', AdminSchema);
-
 const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: 86400 } });
 const Session = mongoose.model('Session', SessionSchema);
-
 const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, date: { type: Date, default: Date.now } });
 const Log = mongoose.model('Log', LogSchema);
-
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
 const History = mongoose.model('History', HistorySchema);
 
@@ -49,12 +82,7 @@ async function initDB() {
     if (await Admin.countDocuments() === 0) await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
     if (await Category.countDocuments() === 0) await Category.create({ name: "Général" });
     if (await Song.countDocuments() === 0) {
-        await Song.insertMany([
-            { title: 'Take On Me', artist: 'a-ha', category: ['Général', '80s'], youtubeId: 'djV11Xbc914', startAt: 15 },
-            { title: '...Baby One More Time', artist: 'Britney Spears', category: ['Général', '90s'], youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
-            { title: 'Seven Nation Army', artist: 'The White Stripes', category: ['Général', '2000s'], youtubeId: '0J2QdDbelmY', startAt: 10 },
-            { title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', category: ['Général', '2010s'], youtubeId: 'OPf0YbXqDm0', startAt: 25 }
-        ]);
+        await Song.insertMany([{ title: 'Take On Me', artist: 'a-ha', category: ['Général'], youtubeId: 'djV11Xbc914', startAt: 15 }]);
     }
 }
 mongoose.connection.once('open', initDB);
@@ -71,16 +99,15 @@ async function authenticate(req, res, next) {
 }
 function isRoot(req, res, next) { if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' }); next(); }
 
-// --- ROUTES API ADMIN & JEU ---
+// --- ROUTES API ADMIN ---
 app.post('/api/admin/login', async (req, res) => {
     const { username, password } = req.body;
     const user = await Admin.findOne({ username });
     if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: 'Identifiants incorrects.' });
     let ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
     if (ip && ip.includes(',')) ip = ip.split(',')[0].trim();
-    if (ip === '::1' || ip === '127.0.0.1') ip = 'Localhost';
     let country = 'Inconnu';
-    try { if (ip !== 'Localhost') { const r = await fetch(`https://ipapi.co/${ip}/json/`); const d = await r.json(); country = d.country_name || 'Inconnu'; } } catch (e) {}
+    try { if (ip !== '::1' && ip !== '127.0.0.1') { const r = await fetch(`https://ipapi.co/${ip}/json/`); const d = await r.json(); country = d.country_name || 'Inconnu'; } } catch (e) {}
     await Log.create({ username: user.username, ip, country });
     const token = crypto.randomBytes(16).toString('hex');
     await Session.create({ token, username: user.username, role: user.role });
@@ -89,54 +116,25 @@ app.post('/api/admin/login', async (req, res) => {
 
 app.post('/api/admin/stats', authenticate, (req, res) => res.json({ rooms: rooms.size }));
 app.get('/api/categories', async (req, res) => res.json(await Category.find()));
-app.post('/api/admin/add-category', authenticate, async (req, res) => {
-    if (!req.body.name) return res.status(400).json({ error: 'Nom requis' });
-    await Category.create({ name: req.body.name });
-    res.json({ success: true });
-});
-
+app.post('/api/admin/add-category', authenticate, async (req, res) => { if (!req.body.name) return res.status(400); await Category.create({ name: req.body.name }); res.json({ success: true }); });
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
-    const { title, artist, category, youtubeUrl, startAt } = req.body; // category est un tableau
-    const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
-    if (!match || match[2].length !== 11) return res.status(400).json({ error: 'Lien invalide' });
-    try {
-        await Song.create({ title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 });
-        res.json({ success: true, message: 'Chanson ajoutée !' });
-    } catch (e) { res.status(500).json({ error: 'Erreur' }); }
+    const match = req.body.youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+    if (!match) return res.status(400).json({ error: 'Lien invalide' });
+    await Song.create({ ...req.body, youtubeId: match[2] });
+    res.json({ success: true, message: 'Chanson ajoutée !' });
 });
-
 app.post('/api/admin/edit-song', authenticate, async (req, res) => {
-    const { songId, title, artist, category, youtubeUrl, startAt } = req.body;
-    const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
-    if (!match || match[2].length !== 11) return res.status(400).json({ error: 'Lien invalide' });
-    try {
-        await Song.findByIdAndUpdate(songId, { title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 });
-        res.json({ success: true, message: 'Chanson modifiée !' });
-    } catch (e) { res.status(500).json({ error: 'Erreur' }); }
+    const match = req.body.youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+    if (!match) return res.status(400).json({ error: 'Lien invalide' });
+    await Song.findByIdAndUpdate(req.body.songId, { ...req.body, youtubeId: match[2] });
+    res.json({ success: true, message: 'Chanson modifiée !' });
 });
-
 app.post('/api/admin/list-songs', authenticate, async (req, res) => res.json(await Song.find()));
-app.post('/api/admin/delete-song', authenticate, async (req, res) => {
-    try { await Song.findByIdAndDelete(req.body.songId); res.json({ success: true }); } catch (e) { res.status(500).json({ error: 'Erreur' }); }
-});
-
-app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => {
-    if (await Admin.findOne({ username: req.body.newUsername })) return res.status(400).json({ error: 'Existe déjà.' });
-    await Admin.create({ username: req.body.newUsername, password: bcrypt.hashSync(req.body.newPassword, 10), role: "admin" });
-    res.json({ success: true, message: `Admin créé !` });
-});
+app.post('/api/admin/delete-song', authenticate, async (req, res) => { await Song.findByIdAndDelete(req.body.songId); res.json({ success: true }); });
+app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => { if (await Admin.findOne({ username: req.body.newUsername })) return res.status(400); await Admin.create({ username: req.body.newUsername, password: bcrypt.hashSync(req.body.newPassword, 10), role: "admin" }); res.json({ success: true }); });
 app.post('/api/admin/list-admins', authenticate, isRoot, async (req, res) => res.json(await Admin.find({}, 'username role')));
-app.post('/api/admin/update-password', authenticate, isRoot, async (req, res) => {
-    const target = await Admin.findOne({ username: req.body.targetUsername });
-    if (!target) return res.status(404).json({ error: 'Introuvable.' });
-    target.password = bcrypt.hashSync(req.body.newPassword, 10);
-    await target.save(); res.json({ success: true, message: 'MDP modifié' });
-});
-app.post('/api/admin/delete-admin', authenticate, isRoot, async (req, res) => {
-    if (req.body.targetUsername === 'root') return res.status(400).json({ error: 'Impossible de supprimer Root.' });
-    await Admin.findOneAndDelete({ username: req.body.targetUsername }); res.json({ success: true });
-});
-
+app.post('/api/admin/update-password', authenticate, isRoot, async (req, res) => { const t = await Admin.findOne({ username: req.body.targetUsername }); if(t) { t.password = bcrypt.hashSync(req.body.newPassword, 10); await t.save(); } res.json({ success: true }); });
+app.post('/api/admin/delete-admin', authenticate, isRoot, async (req, res) => { if(req.body.targetUsername === 'root') return res.status(400); await Admin.findOneAndDelete({ username: req.body.targetUsername }); res.json({ success: true }); });
 app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(await Log.find().sort({ date: -1 }).limit(50)));
 app.post('/api/admin/history', authenticate, isRoot, async (req, res) => res.json(await History.find().sort({ date: -1 }).limit(50)));
 
@@ -171,8 +169,6 @@ io.on('connection', (socket) => {
   socket.on('startNewSong', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
-    
-    // 👇 MODIFICATION ICI : On cherche si la catégorie de la room est incluse dans le tableau de catégories
     const allSongs = await Song.find({ category: room.category });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
     
@@ -192,7 +188,7 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration });
   });
 
-  socket.on('submitAnswer', ({ roomId, titleGuess, artistGuess, isDouble }) => {
+  socket.on('submitAnswer', async ({ roomId, titleGuess, artistGuess, isDouble }) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
     const player = room.players.get(socket.id);
@@ -212,20 +208,15 @@ io.on('connection', (socket) => {
     let pointsGagnes = 0;
     
     if (room.mode === 'double') {
-        if (titleIsCorrect && artistIsCorrect && !progress.title && !progress.artist) {
-            pointsGagnes = 40; progress.title = true; progress.artist = true;
-        } else if (gTitle || gArtist) { 
-            pointsGagnes = -10;
-        }
+        if (titleIsCorrect && artistIsCorrect && !progress.title && !progress.artist) { pointsGagnes = 40; progress.title = true; progress.artist = true; }
+        else if (gTitle || gArtist) { pointsGagnes = -10; }
     } else {
         if (titleIsCorrect && !progress.title) { progress.title = true; pointsGagnes += 10; }
         if (artistIsCorrect && !progress.artist) { progress.artist = true; pointsGagnes += 10; }
         if (progress.title && progress.artist && progress.total < 30 && pointsGagnes > 0) { pointsGagnes += 10; }
     }
 
-    if (room.mode === 'subite' && pointsGagnes === 0 && (gTitle || gArtist)) {
-        progress.eliminated = true;
-    }
+    if (room.mode === 'subite' && pointsGagnes === 0 && (gTitle || gArtist)) { progress.eliminated = true; }
 
     let speedBonus = 0;
     if (pointsGagnes > 0 && room.songStartTime) {
@@ -244,6 +235,44 @@ io.on('connection', (socket) => {
     }
 
     socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total, eliminated: progress.eliminated, speedBonus });
+
+    if (pointsGagnes === 0 && (gTitle || gArtist)) {
+        const wrongGuess = gTitle || gArtist;
+        generateRoast(wrongGuess, room.currentSong.title, room.currentSong.artist).then(roast => {
+            io.to(roomId).emit('aiRoast', { player: player.name, roast });
+        });
+    }
+  });
+
+  // 👇 ROUTE INDICE SÉCURISÉE 👇
+  socket.on('askHint', async (roomId) => {
+    const room = rooms.get(roomId);
+    if (!room || !room.currentSong) {
+        socket.emit('hintReceived', { hint: "Erreur : Aucune musique en cours." });
+        return;
+    }
+    
+    const player = room.players.get(socket.id);
+    let progress = room.playerProgress[socket.id] || { total: 0 };
+    
+    if (progress.usedHint) {
+        socket.emit('hintReceived', { hint: "Tu as déjà utilisé ton indice pour cette chanson !" });
+        return;
+    }
+
+    // On fait payer 5 points
+    player.score = Math.max(0, player.score - 5);
+    progress.usedHint = true;
+    room.playerProgress[socket.id] = progress;
+    io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
+
+    socket.emit('hintLoading');
+    
+    // On attend la réponse de l'IA (qui a un timeout de 5s max)
+    const hint = await generateHint(room.currentSong.title, room.currentSong.artist);
+    
+    // On envoie TOUJOURS la réponse (même si c'est la phrase de secours)
+    socket.emit('hintReceived', { hint });
   });
 
   socket.on('playerReady', (roomId) => {
@@ -251,7 +280,6 @@ io.on('connection', (socket) => {
     if (!room) return;
     room.readyPlayers.add(socket.id);
     io.to(roomId).emit('readyCount', room.readyPlayers.size);
-
     if (room.readyPlayers.size === room.players.size) {
         io.to(roomId).emit('allReady');
         room.readyPlayers.clear();
