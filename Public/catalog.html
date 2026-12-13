@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📚 Catalogue - Blind Test</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0f0f1a; color: #e5e5f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .container { width: 100%; max-width: 900px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #2a2a4a; padding-bottom: 15px; }
+        h1 { margin: 0; font-size: 1.5rem; color: #6366f1; }
+        
+        .btn { text-decoration: none; background: #2a2a4a; color: white; padding: 10px 15px; border-radius: 8px; font-weight: 600; font-size: 0.9rem; transition: background 0.2s; border: none; cursor: pointer; }
+        .btn:hover { background: #3a3a5a; }
+
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th { background: #0f0f1a; color: #8888a0; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 1px; padding: 12px; border-bottom: 2px solid #2a2a4a; }
+        td { padding: 12px; border-bottom: 1px solid #2a2a4a; vertical-align: middle; }
+        tr:hover { background: rgba(99, 102, 241, 0.05); }
+        
+        .cover-img { width: 80px; height: 45px; border-radius: 6px; object-fit: cover; box-shadow: 0 2px 5px rgba(0,0,0,0.5); }
+        .song-title { font-weight: 600; color: white; }
+        .song-artist { color: #a0a0b8; font-size: 0.9rem; }
+        .badge { background: #6366f1; color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; display: inline-block; }
+        
+        #errorMsg { color: #ef4444; text-align: center; margin-top: 20px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>📚 Catalogue des musiques</h1>
+        <a href="/admin.html" class="btn">⬅️ Retour Admin</a>
+    </div>
+
+    <div id="loading" style="text-align: center; color: #8888a0;">Chargement des musiques...</div>
+    <div id="errorMsg" class="hidden">Erreur d'authentification. <a href="/admin.html" style="color: #6366f1;">Reconnecte-toi ici</a>.</div>
+
+    <table id="songTable" class="hidden">
+        <thead>
+            <tr>
+                <th>Cover</th>
+                <th>Titre</th>
+                <th>Artiste</th>
+                <th>Playlist (Décennie)</th>
+            </tr>
+        </thead>
+        <tbody id="songTableBody">
+            <!-- Les musiques s'afficheront ici -->
+        </tbody>
+    </table>
+</div>
+
+<script>
+    // On récupère le token de connexion depuis la mémoire du navigateur
+    const token = localStorage.getItem('adminToken');
+
+    async function loadCatalog() {
+        if (!token) {
+            showError();
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/admin/list-songs', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': token }
+            });
+
+            if (!res.ok) {
+                showError();
+                return;
+            }
+
+            const songs = await res.json();
+            const tbody = document.getElementById('songTableBody');
+            tbody.innerHTML = '';
+
+            // Trier par décennie puis par titre pour faire propre
+            songs.sort((a, b) => a.decade.localeCompare(b.decade) || a.title.localeCompare(b.title));
+
+            songs.forEach(song => {
+                const tr = document.createElement('tr');
+                
+                // Utilisation de l'image miniature de YouTube
+                const thumbnailUrl = `https://img.youtube.com/vi/${song.youtubeId}/mqdefault.jpg`;
+
+                tr.innerHTML = `
+                    <td><img src="${thumbnailUrl}" alt="Cover" class="cover-img"></td>
+                    <td class="song-title">${song.title}</td>
+                    <td class="song-artist">${song.artist}</td>
+                    <td><span class="badge">Années ${song.decade}</span></td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('songTable').classList.remove('hidden');
+
+        } catch (e) {
+            showError();
+        }
+    }
+
+    function showError() {
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('errorMsg').classList.remove('hidden');
+    }
+
+    // Lancer le chargement au démarrage
+    loadCatalog();
+</script>
+</body>
+</html>
