@@ -6,60 +6,44 @@
     <title>🔧 Admin - Blind Test</title>
     <style>
         :root { --bg: #0b0b13; --card: #1a1a2e; --border: #2a2a4a; --accent: #6366f1; --text: #f8fafc; --dim: #94a3b8; }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
         body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .container { width: 100%; max-width: 850px; background: var(--card); border-radius: 16px; border: 1px solid var(--border); overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.6); }
         
-        .container { width: 100%; max-width: 800px; background: var(--card); border-radius: 16px; border: 1px solid var(--border); overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.6); }
-        
-        /* Login */
         #loginScreen { padding: 40px; max-width: 400px; margin: 0 auto; }
         h1 { text-align: center; color: var(--accent); font-size: 1.8rem; margin-bottom: 20px; }
         
-        /* Dashboard Layout */
         #adminScreen { display: flex; flex-direction: column; }
         .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 20px 30px; background: rgba(0,0,0,0.2); border-bottom: 1px solid var(--border); }
-        .top-bar h1 { font-size: 1.3rem; margin: 0; }
         .user-info { font-size: 0.9rem; color: var(--dim); display: flex; align-items: center; gap: 10px; }
         .badge { background: #ec4899; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; }
 
-        /* Tabs Navigation */
         .tabs { display: flex; background: rgba(0,0,0,0.1); padding: 0 10px; border-bottom: 1px solid var(--border); overflow-x: auto; }
-        .tab-btn { padding: 15px 20px; background: none; border: none; color: var(--dim); font-weight: 600; font-size: 0.95rem; cursor: pointer; border-bottom: 3px solid transparent; transition: all 0.2s; white-space: nowrap; }
-        .tab-btn:hover { color: var(--text); }
+        .tab-btn { padding: 15px 20px; background: none; border: none; color: var(--dim); font-weight: 600; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
         .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
 
-        /* Content Areas */
         .tab-content { padding: 30px; display: none; }
         .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
-        /* Forms & Inputs */
         label { font-size: 0.85rem; color: var(--dim); margin-bottom: 5px; display: block; }
         input, select, button { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; margin-bottom: 15px; }
-        input:focus, select:focus { outline: none; border-color: var(--accent); }
         button { background: var(--accent); color: white; font-weight: 600; cursor: pointer; border: none; transition: 0.2s; }
         button:hover { background: #818cf8; }
         button.secondary { background: var(--border); color: white; }
         button.btn-danger { background: #ef4444; }
-        button.btn-danger:hover { background: #f87171; }
-        button.btn-warning { background: #f59e0b; }
-        button.btn-warning:hover { background: #fbbf24; }
         
-        /* Stats Box */
         .stat-box { background: rgba(0,0,0,0.2); border: 1px solid var(--border); padding: 30px; border-radius: 12px; text-align: center; margin-bottom: 20px; }
         .stat-number { font-size: 4rem; font-weight: bold; color: #10b981; margin-top: 10px; }
 
-        /* Lists & Tables */
         .list-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; max-height: 300px; overflow-y: auto; }
-        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+        .list-item { display: flex; justify-content: space-between; padding: 12px 15px; border-bottom: 1px solid var(--border); align-items: center; }
         .list-item:last-child { border-bottom: none; }
-        .delete-btn { background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1.2rem; width: auto; margin: 0; padding: 0; }
-        
+        .delete-btn { background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1.2rem; width: auto; margin: 0; }
+
         table { width: 100%; border-collapse: collapse; text-align: left; }
         th { padding: 12px; border-bottom: 2px solid var(--border); color: var(--dim); font-size: 0.8rem; text-transform: uppercase; }
-        td { padding: 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; vertical-align: middle; }
-        
-        /* Actions buttons in table */
+        td { padding: 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
         .action-btns { display: flex; gap: 8px; }
         .action-btns button { width: auto; margin: 0; padding: 6px 12px; font-size: 0.8rem; }
 
@@ -71,7 +55,6 @@
 </head>
 <body>
 <div class="container">
-    <!-- LOGIN -->
     <div id="loginScreen">
         <h1>🔧 Admin</h1>
         <label>Identifiant</label>
@@ -82,7 +65,6 @@
         <div id="loginMsg" class="msg error"></div>
     </div>
 
-    <!-- DASHBOARD -->
     <div id="adminScreen" class="hidden">
         <div class="top-bar">
             <h1>Tableau de bord</h1>
@@ -95,71 +77,85 @@
 
         <div class="tabs">
             <button class="tab-btn active" onclick="switchTab('stats')">📊 Stats</button>
-            <button class="tab-btn" onclick="switchTab('add')">➕ Ajouter</button>
-            <button class="tab-btn" onclick="switchTab('manage')">🎶 Gérer</button>
+            <button class="tab-btn" onclick="switchTab('add')">➕ Ajouter Musique</button>
+            <button class="tab-btn" onclick="switchTab('manage')">🎶 Gérer Musiques</button>
+            <button class="tab-btn" onclick="switchTab('cat')">📁 Catégories</button>
+            <button class="tab-btn hidden" id="tabBtnHist" onclick="switchTab('hist')">⏱️ Historique</button>
             <button class="tab-btn hidden" id="tabBtnLogs" onclick="switchTab('logs')">🛡️ Logs</button>
             <button class="tab-btn hidden" id="tabBtnAdmins" onclick="switchTab('admins')">👥 Admins</button>
         </div>
 
-        <!-- TAB STATS -->
         <div id="tab-stats" class="tab-content active">
             <div class="stat-box">
-                <div style="color: var(--dim); text-transform: uppercase; letter-spacing: 1px; font-size: 0.9rem;">Salles actives en ce moment</div>
+                <div style="color: var(--dim); text-transform: uppercase; letter-spacing: 1px; font-size: 0.9rem;">Salles actives</div>
                 <div class="stat-number" id="roomCount">0</div>
             </div>
         </div>
 
-        <!-- TAB ADD -->
         <div id="tab-add" class="tab-content">
-            <label>Titre de la chanson</label>
+            <label>Titre</label>
             <input type="text" id="songTitle" placeholder="Ex: Bohemian Rhapsody">
             <label>Artiste</label>
             <input type="text" id="songArtist" placeholder="Ex: Queen">
-            <label>Décennie</label>
-            <select id="songDecade">
-                <option value="80">Années 80</option>
-                <option value="90">Années 90</option>
-                <option value="2000">Années 2000</option>
-                <option value="2010">Années 2010</option>
-            </select>
+            <label>Catégorie</label>
+            <select id="songCategory"></select>
             <label>Lien YouTube</label>
-            <input type="text" id="songUrl" placeholder="Ex: https://www.youtube.com/watch?v=...">
+            <input type="text" id="songUrl" placeholder="https://youtube.com/watch?v=..." oninput="updatePreview()">
+            <label>Démarrage de l'extrait (secondes)</label>
+            <input type="number" id="songStartAt" value="15" min="0" max="300">
+            
+            <!-- 👇 Mini pré-écoute 👇 -->
+            <div id="previewContainer" style="display:none; margin-bottom: 15px;">
+                <label>Pré-écoute :</label>
+                <div id="ytPreview"></div>
+            </div>
+
             <button onclick="addSong()">Ajouter la musique</button>
             <div id="formMsg" class="msg"></div>
         </div>
 
-        <!-- TAB MANAGE -->
         <div id="tab-manage" class="tab-content">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                <p style="color: var(--dim); font-size: 0.9rem;">Toutes les musiques de la base de données.</p>
-                <a href="#" id="catalogLink" style="color: #10b981; text-decoration: none; font-weight: bold; font-size: 0.9rem;">📚 Voir le catalogue</a>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
+                <p style="color: var(--dim);">Toutes les musiques de la base.</p>
+                <a href="#" id="catalogLink" style="color: #10b981; text-decoration: none; font-weight: bold;">📚 Catalogue</a>
             </div>
             <div id="songListContainer" class="list-box"></div>
         </div>
 
-        <!-- TAB LOGS (Root) -->
+        <div id="tab-cat" class="tab-content">
+            <label>Nouvelle catégorie</label>
+            <input type="text" id="newCatName" placeholder="Ex: Rock FR, Rap US, Disney...">
+            <button onclick="addCategory()">Ajouter la catégorie</button>
+            <div id="catMsg" class="msg"></div>
+            <h3 style="margin-top: 20px; margin-bottom: 10px;">Catégories existantes</h3>
+            <div id="catListContainer" class="list-box"></div>
+        </div>
+
+        <div id="tab-hist" class="tab-content">
+            <h3 style="margin-bottom: 15px;">Historique des parties</h3>
+            <table>
+                <thead><tr><th>Date</th><th>Catégorie</th><th>Gagnant</th><th>Score</th></tr></thead>
+                <tbody id="histTableBody"></tbody>
+            </table>
+        </div>
+
         <div id="tab-logs" class="tab-content">
             <table>
-                <thead><tr><th>Date</th><th>Utilisateur</th><th>Adresse IP</th><th>Pays</th></tr></thead>
+                <thead><tr><th>Date</th><th>Admin</th><th>IP</th><th>Pays</th></tr></thead>
                 <tbody id="logsTableBody"></tbody>
             </table>
         </div>
 
-        <!-- 👇 TAB ADMINS (Root) 👇 -->
         <div id="tab-admins" class="tab-content">
-            <h3 style="margin-bottom: 15px;">Gestion des comptes</h3>
             <table>
                 <thead><tr><th>Identifiant</th><th>Rôle</th><th>Actions</th></tr></thead>
                 <tbody id="adminsTableBody"></tbody>
             </table>
-            
             <div style="margin-top: 30px; border-top: 1px solid var(--border); padding-top: 20px;">
-                <h3 style="margin-bottom: 15px;">Créer un nouvel admin</h3>
-                <label>Identifiant</label>
-                <input type="text" id="newAdminUser" placeholder="Ex: mekmek">
-                <label>Mot de passe</label>
-                <input type="password" id="newAdminPass" placeholder="Mot de passe sécurisé">
-                <button onclick="createAdmin()">Créer le compte</button>
+                <h3 style="margin-bottom: 15px;">Créer un admin</h3>
+                <input type="text" id="newAdminUser" placeholder="Identifiant">
+                <input type="password" id="newAdminPass" placeholder="Mot de passe">
+                <button onclick="createAdmin()">Créer</button>
                 <div id="rootMsg" class="msg"></div>
             </div>
         </div>
@@ -170,42 +166,33 @@
     let token = localStorage.getItem('adminToken');
     let role = localStorage.getItem('adminRole');
     let username = localStorage.getItem('adminUsername');
+    let previewPlayer = null;
 
     window.onload = () => { if (token) showAdminScreen(); };
 
     function switchTab(tabId) {
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-        
         document.getElementById(`tab-${tabId}`).classList.add('active');
         event.currentTarget.classList.add('active');
 
         if (tabId === 'manage') loadSongs();
+        if (tabId === 'cat') loadCategories();
         if (tabId === 'logs') loadLogs();
-        if (tabId === 'admins') loadAdmins(); // 👈 Charger les admins quand on clique sur l'onglet
+        if (tabId === 'hist') loadHistory();
+        if (tabId === 'admins') loadAdmins();
     }
 
     async function login() {
         const user = document.getElementById('adminUser').value.trim();
         const pass = document.getElementById('adminPass').value;
-        const msg = document.getElementById('loginMsg');
-        msg.textContent = "";
-
-        try {
-            const res = await fetch('/api/admin/login', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username: user, password: pass })
-            });
-            const data = await res.json();
-            
-            if (res.ok) {
-                token = data.token; role = data.role; username = data.username;
-                localStorage.setItem('adminToken', token);
-                localStorage.setItem('adminRole', role);
-                localStorage.setItem('adminUsername', username);
-                showAdminScreen();
-            } else { msg.textContent = data.error; }
-        } catch (e) { msg.textContent = "Erreur de connexion."; }
+        const res = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) });
+        const data = await res.json();
+        if (res.ok) {
+            token = data.token; role = data.role; username = data.username;
+            localStorage.setItem('adminToken', token); localStorage.setItem('adminRole', role); localStorage.setItem('adminUsername', username);
+            showAdminScreen();
+        } else { document.getElementById('loginMsg').textContent = data.error; }
     }
 
     function logout() { localStorage.clear(); location.reload(); }
@@ -220,185 +207,157 @@
             document.getElementById('roleBadge').classList.remove('hidden');
             document.getElementById('tabBtnLogs').classList.remove('hidden');
             document.getElementById('tabBtnAdmins').classList.remove('hidden');
+            document.getElementById('tabBtnHist').classList.remove('hidden');
         }
-
-        updateRoomCount();
-        setInterval(updateRoomCount, 5000);
+        updateRoomCount(); setInterval(updateRoomCount, 5000); loadCategoriesForSelect();
     }
 
     async function updateRoomCount() {
-        const res = await fetch('/api/admin/stats', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
+        const res = await fetch('/api/admin/stats', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
+        if (res.ok) { const data = await res.json(); document.getElementById('roomCount').textContent = data.rooms; }
+    }
+
+    // --- PRÉ-ÉCOUTE YOUTUBE ---
+    function updatePreview() {
+        const url = document.getElementById('songUrl').value;
+        const match = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+        if (match && match[2].length === 11) {
+            document.getElementById('previewContainer').style.display = 'block';
+            const videoId = match[2];
+            if (!previewPlayer) {
+                previewPlayer = new YT.Player('ytPreview', { height: '150', width: '100%', videoId: videoId });
+            } else {
+                previewPlayer.loadVideoById(videoId);
+            }
+        } else {
+            document.getElementById('previewContainer').style.display = 'none';
+        }
+    }
+    // Charger l'API YT pour l'admin
+    const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
+
+    // --- CATÉGORIES ---
+    async function loadCategoriesForSelect() {
+        const res = await fetch('/api/categories');
+        const cats = await res.json();
+        const selects = [document.getElementById('songCategory'), document.getElementById('setupCategory')];
+        selects.forEach(sel => {
+            if(!sel) return;
+            sel.innerHTML = '';
+            cats.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); });
         });
-        if (res.ok) { const data = await res.json(); document.getElementById('roomCount').textContent = data.rooms; } 
-        else if (res.status === 401) { logout(); }
+    }
+    async function loadCategories() {
+        const res = await fetch('/api/categories');
+        const cats = await res.json();
+        const cont = document.getElementById('catListContainer'); cont.innerHTML = '';
+        cats.forEach(c => {
+            const div = document.createElement('div'); div.className = 'list-item';
+            div.innerHTML = `<span>${c.name}</span>`;
+            cont.appendChild(div);
+        });
+    }
+    async function addCategory() {
+        const name = document.getElementById('newCatName').value.trim();
+        if(!name) return;
+        const res = await fetch('/api/admin/add-category', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ name }) });
+        if(res.ok) { document.getElementById('newCatName').value = ''; loadCategories(); loadCategoriesForSelect(); }
     }
 
     // --- SONGS ---
     async function addSong() {
         const title = document.getElementById('songTitle').value.trim();
         const artist = document.getElementById('songArtist').value.trim();
-        const decade = document.getElementById('songDecade').value;
+        const category = document.getElementById('songCategory').value;
         const youtubeUrl = document.getElementById('songUrl').value.trim();
-        const msgDiv = document.getElementById('formMsg');
+        const startAt = document.getElementById('songStartAt').value;
+        if (!title || !artist || !youtubeUrl) return document.getElementById('formMsg').textContent = "Champs vides !";
 
-        if (!title || !artist || !youtubeUrl) { msgDiv.textContent = "Remplis tous les champs !"; msgDiv.className = "msg error"; return; }
-
-        const res = await fetch('/api/admin/add-song', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
-            body: JSON.stringify({ title, artist, decade, youtubeUrl })
-        });
+        const res = await fetch('/api/admin/add-song', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ title, artist, category, youtubeUrl, startAt }) });
         const data = await res.json();
-        
         if (res.ok) {
-            msgDiv.textContent = "✅ " + data.message; msgDiv.className = "msg success";
+            document.getElementById('formMsg').textContent = "✅ " + data.message; document.getElementById('formMsg').className = "msg success";
             document.getElementById('songTitle').value = ''; document.getElementById('songArtist').value = ''; document.getElementById('songUrl').value = '';
-        } else { msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; }
+            document.getElementById('previewContainer').style.display = 'none'; if(previewPlayer) previewPlayer.stopVideo();
+        } else { document.getElementById('formMsg').textContent = "❌ " + data.error; }
     }
 
     async function loadSongs() {
-        const res = await fetch('/api/admin/list-songs', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
-        });
+        const res = await fetch('/api/admin/list-songs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
         if (res.ok) {
             const songs = await res.json();
-            const container = document.getElementById('songListContainer');
-            container.innerHTML = '';
-            if (songs.length === 0) { container.innerHTML = '<p style="padding: 15px; text-align: center; color: #8888a0;">Aucune musique.</p>'; return; }
-
+            const container = document.getElementById('songListContainer'); container.innerHTML = '';
             songs.forEach(song => {
-                const div = document.createElement('div');
-                div.className = "list-item";
-                div.innerHTML = `<div><strong>${song.title}</strong> - ${song.artist} <span style="color: var(--accent); font-size: 0.75rem; margin-left: 5px;">[Années ${song.decade}]</span></div>`;
+                const div = document.createElement('div'); div.className = "list-item";
+                div.innerHTML = `<div><strong>${song.title}</strong> - ${song.artist} <span style="color:var(--accent); font-size:0.75rem;">[${song.category}]</span></div>`;
                 const btn = document.createElement('button'); btn.innerHTML = '🗑️'; btn.className = "delete-btn";
-                btn.onclick = () => deleteSong(song._id);
-                div.appendChild(btn); container.appendChild(div);
+                btn.onclick = () => deleteSong(song._id); div.appendChild(btn); container.appendChild(div);
             });
         }
     }
-
-    async function deleteSong(songId) {
-        if (!confirm("Supprimer cette musique ?")) return;
-        const res = await fetch('/api/admin/delete-song', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
-            body: JSON.stringify({ songId })
-        });
-        if (res.ok) loadSongs();
+    async function deleteSong(id) {
+        if (!confirm("Supprimer ?")) return;
+        await fetch('/api/admin/delete-song', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ songId: id }) });
+        loadSongs();
     }
 
-    // --- LOGS ---
+    // --- HISTORIQUE / LOGS / ADMINS ---
+    async function loadHistory() {
+        const res = await fetch('/api/admin/history', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
+        if(res.ok) {
+            const hist = await res.json();
+            const tbody = document.getElementById('histTableBody'); tbody.innerHTML = '';
+            hist.forEach(h => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${new Date(h.date).toLocaleString('fr-FR')}</td><td>${h.category}</td><td><strong>${h.winner}</strong></td><td>${h.scores[0]?.score || 0} pts</td>`;
+                tbody.appendChild(tr);
+            });
+        }
+    }
     async function loadLogs() {
-        const res = await fetch('/api/admin/logs', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
-        });
-        if (res.ok) {
+        const res = await fetch('/api/admin/logs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
+        if(res.ok) {
             const logs = await res.json();
-            const tbody = document.getElementById('logsTableBody');
-            tbody.innerHTML = '';
-            logs.forEach(log => {
+            const tbody = document.getElementById('logsTableBody'); tbody.innerHTML = '';
+            logs.forEach(l => {
                 const tr = document.createElement('tr');
-                const date = new Date(log.date).toLocaleString('fr-FR');
-                tr.innerHTML = `<td>${date}</td><td><strong>${log.username}</strong></td><td>${log.ip}</td><td>${log.country}</td>`;
+                tr.innerHTML = `<td>${new Date(l.date).toLocaleString('fr-FR')}</td><td><strong>${l.username}</strong></td><td>${l.ip}</td><td>${l.country}</td>`;
                 tbody.appendChild(tr);
             });
         }
     }
-
-    // --- ADMINS (Root) ---
     async function loadAdmins() {
-        const res = await fetch('/api/admin/list-admins', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
-        });
-        if (res.ok) {
+        const res = await fetch('/api/admin/list-admins', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
+        if(res.ok) {
             const admins = await res.json();
-            const tbody = document.getElementById('adminsTableBody');
-            tbody.innerHTML = '';
-            
-            admins.forEach(admin => {
+            const tbody = document.getElementById('adminsTableBody'); tbody.innerHTML = '';
+            admins.forEach(a => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td><strong>${admin.username}</strong></td>
-                    <td><span class="badge ${admin.role === 'root' ? '' : 'secondary'}" style="background: ${admin.role === 'root' ? '#ec4899' : '#2a2a4a'};">${admin.role.toUpperCase()}</span></td>
-                    <td><div class="action-btns" id="actions-${admin.username}"></div></td>
-                `;
-                
-                const actionsDiv = tr.querySelector(`#actions-${admin.username}`);
-                
-                // Bouton Modifier MDP (pour tous)
-                const editBtn = document.createElement('button');
-                editBtn.textContent = '🔑 Modifier';
-                editBtn.className = 'btn-warning';
-                editBtn.onclick = () => updatePassword(admin.username);
-                actionsDiv.appendChild(editBtn);
-
-                // Bouton Supprimer (sauf root)
-                if (admin.role !== 'root') {
-                    const delBtn = document.createElement('button');
-                    delBtn.textContent = '🗑️ Supprimer';
-                    delBtn.className = 'btn-danger';
-                    delBtn.onclick = () => deleteAdmin(admin.username);
-                    actionsDiv.appendChild(delBtn);
+                tr.innerHTML = `<td><strong>${a.username}</strong></td><td><span class="badge" style="background:${a.role==='root'?'#ec4899':'#2a2a4a'}">${a.role.toUpperCase()}</span></td><td><div class="action-btns" id="act-${a.username}"></div></td>`;
+                const div = tr.querySelector(`#act-${a.username}`);
+                const edit = document.createElement('button'); edit.textContent = '🔑 MDP'; edit.style.background = '#f59e0b';
+                edit.onclick = () => updatePassword(a.username); div.appendChild(edit);
+                if(a.role !== 'root') {
+                    const del = document.createElement('button'); del.textContent = '🗑️'; del.style.background = '#ef4444';
+                    del.onclick = () => deleteAdmin(a.username); div.appendChild(del);
                 }
-                
                 tbody.appendChild(tr);
             });
         }
     }
-
-    async function updatePassword(targetUsername) {
-        const newPassword = prompt(`Nouveau mot de passe pour "${targetUsername}" :`);
-        if (!newPassword) return; // Annulé ou vide
-
-        const res = await fetch('/api/admin/update-password', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
-            body: JSON.stringify({ targetUsername, newPassword })
-        });
-        const data = await res.json();
-        
-        if (res.ok) {
-            alert("✅ " + data.message);
-        } else {
-            alert("❌ " + data.error);
-        }
+    async function updatePassword(user) {
+        const pass = prompt(`Nouveau MDP pour ${user} :`);
+        if(pass) await fetch('/api/admin/update-password', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ targetUsername: user, newPassword: pass }) });
     }
-
-    async function deleteAdmin(targetUsername) {
-        if (!confirm(`Es-tu sûr de vouloir supprimer définitivement le compte "${targetUsername}" ?`)) return;
-
-        const res = await fetch('/api/admin/delete-admin', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
-            body: JSON.stringify({ targetUsername })
-        });
-        const data = await res.json();
-        
-        if (res.ok) {
-            loadAdmins(); // Rafraîchir la liste
-        } else {
-            alert("❌ " + data.error);
-        }
+    async function deleteAdmin(user) {
+        if(confirm(`Supprimer ${user} ?`)) await fetch('/api/admin/delete-admin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ targetUsername: user }) }), loadAdmins();
     }
-
     async function createAdmin() {
-        const newUser = document.getElementById('newAdminUser').value.trim();
-        const newPass = document.getElementById('newAdminPass').value;
-        const msgDiv = document.getElementById('rootMsg');
-
-        if (!newUser || !newPass) { msgDiv.textContent = "Remplis les champs !"; msgDiv.className = "msg error"; return; }
-
-        const res = await fetch('/api/admin/create-user', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token },
-            body: JSON.stringify({ newUsername: newUser, newPassword: newPass })
-        });
-        const data = await res.json();
-        
-        if (res.ok) {
-            msgDiv.textContent = "✅ " + data.message; msgDiv.className = "msg success";
-            document.getElementById('newAdminUser').value = ''; document.getElementById('newAdminPass').value = '';
-            loadAdmins(); // Rafraîchir la liste
-        } else { 
-            msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; 
-            if(res.status === 401) logout();
-        }
+        const u = document.getElementById('newAdminUser').value, p = document.getElementById('newAdminPass').value;
+        if(!u||!p) return;
+        const res = await fetch('/api/admin/create-user', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ newUsername: u, newPassword: p }) });
+        const d = await res.json();
+        if(res.ok) { document.getElementById('newAdminUser').value=''; document.getElementById('newAdminPass').value=''; loadAdmins(); } else alert(d.error);
     }
 </script>
 </body>
