@@ -2,9 +2,9 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
-const fs = require('fs');
-const bcrypt = require('bcryptjs'); // Pour hacher les mots de passe
-const crypto = require('crypto');   // Pour générer des tokens
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const mongoose = require('mongoose');
 
 const app = express();
 const server = http.createServer(app);
@@ -13,72 +13,93 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
-const SONGS_FILE = path.join(__dirname, 'songs.json');
-const ADMINS_FILE = path.join(__dirname, 'admins.json');
-let sessions = new Map(); // Stocke les tokens de connexion (Token -> Utilisateur)
+// ⚠️ CONNEXION À MONGODB
+const MONGO_URI = process.env.MONGODB_URI || "mongodb+srv://admin:TON_MOT_DE_PASSE@cluster0.xxxxx.mongodb.net/blindtest?retryWrites=true&w=majority";
 
-// --- INITIALISATION DES ADMINS ---
-let admins = [];
-if (fs.existsSync(ADMINS_FILE)) {
-    admins = JSON.parse(fs.readFileSync(ADMINS_FILE, 'utf8'));
-} else {
-    // Création du compte Root par défaut si le fichier n'existe pas
-    const hashedPassword = bcrypt.hashSync("root123", 10);
-    admins = [{ username: "root", password: hashedPassword, role: "root" }];
-    fs.writeFileSync(ADMINS_FILE, JSON.stringify(admins, null, 2));
-    console.log("⚠️ Compte Root créé : root / root123");
-}
+mongoose.connect(MONGO_URI)
+  .then(() => console.log("✅ Connecté à MongoDB"))
+  .catch(err => console.error("❌ Erreur MongoDB:", err));
 
-// --- INITIALISATION DES CHANSONS ---
-let SONGS = [
-  { id: '80_1', title: 'Take On Me', artist: 'a-ha', decade: '80', youtubeId: 'djV11Xbc914', startAt: 15 },
-  { id: '90_1', title: '...Baby One More Time', artist: 'Britney Spears', decade: '90', youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
-  { id: '00_1', title: 'Seven Nation Army', artist: 'The White Stripes', decade: '2000', youtubeId: '0J2QdDbelmY', startAt: 10 },
-  { id: '10_1', title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', decade: '2010', youtubeId: 'OPf0YbXqDm0', startAt: 25 },
-];
-if (fs.existsSync(SONGS_FILE)) {
-    SONGS = SONGS.concat(JSON.parse(fs.readFileSync(SONGS_FILE, 'utf8')));
+// --- SCHÉMAS ---
+const SongSchema = new mongoose.Schema({
+    title: String, artist: String, decade: String, youtubeId: String, startAt: { type: Number, default: 15 }
+});
+const Song = mongoose.model('Song', SongSchema);
+
+const AdminSchema = new mongoose.Schema({
+    username: { type: String, unique: true }, password: String, role: { type: String, default: 'admin' }
+});
+const Admin = mongoose.model('Admin', AdminSchema);
+
+// 👇 NOUVEAU : On stocke les sessions dans MongoDB pour ne plus les perdre !
+const SessionSchema = new mongoose.Schema({
+    token: String,
+    username: String,
+    role: String,
+    createdAt: { type: Date, default: Date.now, expires: 86400 } // Expire après 24h
+});
+const Session = mongoose.model('Session', SessionSchema);
+
+// Initialisation
+async function initDB() {
+    const adminCount = await Admin.countDocuments();
+    if (adminCount === 0) {
+        const hashedPassword = bcrypt.hashSync("root123", 10);
+        await Admin.create({ username: "root", password: hashedPassword, role: "root" });
+        console.log("Compte Root par défaut créé (root / root123)");
+    }
+    const songCount = await Song.countDocuments();
+    if (songCount === 0) {
+        await Song.insertMany([
+            { title: 'Take On Me', artist: 'a-ha', decade: '80', youtubeId: 'djV11Xbc914', startAt: 15 },
+            { title: '...Baby One More Time', artist: 'Britney Spears', decade: '90', youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
+            { title: 'Seven Nation Army', artist: 'The White Stripes', decade: '2000', youtubeId: '0J2QdDbelmY', startAt: 10 },
+            { title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', decade: '2010', youtubeId: 'OPf0YbXqDm0', startAt: 25 }
+        ]);
+    }
 }
+initDB();
 
 const rooms = new Map();
 
-// --- MIDDLEWARES DE SÉCURITÉ ---
-function authenticate(req, res, next) {
+// --- MIDDLEWARES ---
+async function authenticate(req, res, next) {
     const token = req.headers['authorization'];
-    if (!token || !sessions.has(token)) return res.status(401).json({ error: 'Non autorisé. Reconnecte-toi.' });
-    req.user = sessions.get(token);
+    if (!token) return res.status(401).json({ error: 'Non autorisé.' });
+    
+    // On cherche la session dans MongoDB
+    const session = await Session.findOne({ token });
+    if (!session) return res.status(401).json({ error: 'Session expirée.' });
+    
+    req.user = session;
     next();
 }
 
 function isRoot(req, res, next) {
-    if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au compte Root.' });
+    if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' });
     next();
 }
 
-// --- ROUTES API ADMIN ---
-
-// 1. Connexion
-app.post('/api/admin/login', (req, res) => {
+// --- ROUTES ADMIN ---
+app.post('/api/admin/login', async (req, res) => {
     const { username, password } = req.body;
-    const user = admins.find(u => u.username === username);
-    
+    const user = await Admin.findOne({ username });
     if (!user || !bcrypt.compareSync(password, user.password)) {
-        return res.status(401).json({ error: 'Identifiant ou mot de passe incorrect.' });
+        return res.status(401).json({ error: 'Identifiants incorrects.' });
     }
-
-    // Générer un token de session unique
+    
+    // On crée un token et on le sauvegarde dans MongoDB
     const token = crypto.randomBytes(16).toString('hex');
-    sessions.set(token, { username: user.username, role: user.role });
+    await Session.create({ token, username: user.username, role: user.role });
+    
     res.json({ token, role: user.role, username: user.username });
 });
 
-// 2. Stats
 app.post('/api/admin/stats', authenticate, (req, res) => {
     res.json({ rooms: rooms.size });
 });
 
-// 3. Ajouter une chanson
-app.post('/api/admin/add-song', authenticate, (req, res) => {
+app.post('/api/admin/add-song', authenticate, async (req, res) => {
     const { title, artist, decade, youtubeUrl } = req.body;
     let videoId = null;
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
@@ -87,39 +108,35 @@ app.post('/api/admin/add-song', authenticate, (req, res) => {
     if (match && match[2].length === 11) videoId = match[2];
     else return res.status(400).json({ error: 'Lien YouTube invalide' });
 
-    const newSong = { id: 'custom_' + Date.now(), title, artist, decade, youtubeId: videoId, startAt: 15 };
-    SONGS.push(newSong);
-
     try {
-        const customSongs = SONGS.filter(s => s.id.startsWith('custom_'));
-        fs.writeFileSync(SONGS_FILE, JSON.stringify(customSongs, null, 2));
+        await Song.create({ title, artist, decade, youtubeId: videoId, startAt: 15 });
         res.json({ success: true, message: 'Chanson ajoutée !' });
-    } catch (e) {
-        res.status(500).json({ error: 'Erreur de sauvegarde' });
-    }
+    } catch (e) { res.status(500).json({ error: 'Erreur de sauvegarde' }); }
 });
 
-// 4. Créer un Admin (Seulement Root)
-app.post('/api/admin/create-user', authenticate, isRoot, (req, res) => {
+app.post('/api/admin/list-songs', authenticate, async (req, res) => {
+    const songs = await Song.find();
+    res.json(songs);
+});
+
+app.post('/api/admin/delete-song', authenticate, async (req, res) => {
+    const { songId } = req.body;
+    try {
+        await Song.findByIdAndDelete(songId);
+        res.json({ success: true, message: 'Musique supprimée.' });
+    } catch (e) { res.status(500).json({ error: 'Erreur.' }); }
+});
+
+app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => {
     const { newUsername, newPassword } = req.body;
-    
-    if (admins.find(u => u.username === newUsername)) {
-        return res.status(400).json({ error: 'Cet identifiant existe déjà.' });
-    }
+    if (await Admin.findOne({ username: newUsername })) return res.status(400).json({ error: 'Existe déjà.' });
 
     const hashedPassword = bcrypt.hashSync(newPassword, 10);
-    admins.push({ username: newUsername, password: hashedPassword, role: "admin" });
-    
-    try {
-        fs.writeFileSync(ADMINS_FILE, JSON.stringify(admins, null, 2));
-        res.json({ success: true, message: `Admin ${newUsername} créé !` });
-    } catch (e) {
-        res.status(500).json({ error: 'Erreur lors de la création.' });
-    }
+    await Admin.create({ username: newUsername, password: hashedPassword, role: "admin" });
+    res.json({ success: true, message: `Admin ${newUsername} créé !` });
 });
 
 // --- LOGIQUE DU JEU (SOCKET.IO) ---
-// (Inchangé, je le remets pour que tu puisses copier-coller tout le fichier)
 io.on('connection', (socket) => {
   socket.on('createRoom', ({ playerName, decade }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -131,7 +148,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('joinRoom', ({ roomId, playerName }) => {
-    if (!rooms.has(roomId)) return socket.emit('errorMsg', 'Cette salle n\'existe pas.');
+    if (!rooms.has(roomId)) return socket.emit('errorMsg', 'Salle introuvable.');
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
@@ -139,16 +156,20 @@ io.on('connection', (socket) => {
     socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
 
-  socket.on('startNewSong', (roomId) => {
+  socket.on('startNewSong', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
-    const availableSongs = SONGS.filter(s => s.decade === room.decade && !room.usedSongIds.has(s.id));
-    if (availableSongs.length === 0) return io.to(roomId).emit('gameOver', `Toutes les chansons des années ${room.decade} ont été jouées !`);
+    
+    const allSongs = await Song.find({ decade: room.decade });
+    const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
+    
+    if (availableSongs.length === 0) return io.to(roomId).emit('gameOver', `Plus de chansons pour les années ${room.decade} !`);
     
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
-    room.usedSongIds.add(song.id);
+    room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
     room.buzzedPlayerId = null;
+    
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: 20 });
   });
 
