@@ -3,100 +3,124 @@ const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
+const bcrypt = require('bcryptjs'); // Pour hacher les mots de passe
+const crypto = require('crypto');   // Pour générer des tokens
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.json()); // Pour lire les données du formulaire admin
+app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin123";
 const SONGS_FILE = path.join(__dirname, 'songs.json');
+const ADMINS_FILE = path.join(__dirname, 'admins.json');
+let sessions = new Map(); // Stocke les tokens de connexion (Token -> Utilisateur)
 
-// 🎵 LA PLAYLIST
-const SONGS = [
-  // --- ANNÉES 80 ---
+// --- INITIALISATION DES ADMINS ---
+let admins = [];
+if (fs.existsSync(ADMINS_FILE)) {
+    admins = JSON.parse(fs.readFileSync(ADMINS_FILE, 'utf8'));
+} else {
+    // Création du compte Root par défaut si le fichier n'existe pas
+    const hashedPassword = bcrypt.hashSync("root123", 10);
+    admins = [{ username: "root", password: hashedPassword, role: "root" }];
+    fs.writeFileSync(ADMINS_FILE, JSON.stringify(admins, null, 2));
+    console.log("⚠️ Compte Root créé : root / root123");
+}
+
+// --- INITIALISATION DES CHANSONS ---
+let SONGS = [
   { id: '80_1', title: 'Take On Me', artist: 'a-ha', decade: '80', youtubeId: 'djV11Xbc914', startAt: 15 },
-  { id: '80_2', title: 'Billie Jean', artist: 'Michael Jackson', decade: '80', youtubeId: 'Zi_XLOBDo_Y', startAt: 20 },
-  { id: '80_3', title: 'Sweet Dreams', artist: 'Eurythmics', decade: '80', youtubeId: 'qeMFqkcPYcg', startAt: 10 },
-  
-  // --- ANNÉES 90 ---
   { id: '90_1', title: '...Baby One More Time', artist: 'Britney Spears', decade: '90', youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
-  { id: '90_2', title: 'Wonderwall', artist: 'Oasis', decade: '90', youtubeId: 'bx1Bh8ZvH84', startAt: 30 },
-  { id: '90_3', title: 'Wannabe', artist: 'Spice Girls', decade: '90', youtubeId: 'gJLIiF15wjQ', startAt: 15 },
-  
-  // --- ANNÉES 2000 ---
   { id: '00_1', title: 'Seven Nation Army', artist: 'The White Stripes', decade: '2000', youtubeId: '0J2QdDbelmY', startAt: 10 },
-  { id: '00_2', title: 'Crazy in Love', artist: 'Beyoncé', decade: '2000', youtubeId: 'ViwtNLUqkMY', startAt: 5 },
-  { id: '00_3', title: 'Toxic', artist: 'Britney Spears', decade: '2000', youtubeId: 'LOZuxwVk7TU', startAt: 15 },
-  
-  // --- ANNÉES 2010 ---
   { id: '10_1', title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', decade: '2010', youtubeId: 'OPf0YbXqDm0', startAt: 25 },
-  { id: '10_2', title: 'Get Lucky', artist: 'Daft Punk', decade: '2010', youtubeId: '5NV6Rdv1a3I', startAt: 20 },
-  { id: '10_3', title: 'Shape of You', artist: 'Ed Sheeran', decade: '2010', youtubeId: 'JGwWNGJdvx8', startAt: 25 },
 ];
-// Charger les chansons ajoutées via l'admin (si le fichier existe)
 if (fs.existsSync(SONGS_FILE)) {
-    try {
-        const customSongs = JSON.parse(fs.readFileSync(SONGS_FILE, 'utf8'));
-        SONGS = SONGS.concat(customSongs);
-    } catch (e) {
-        console.error("Erreur de lecture du fichier songs.json", e);
-    }
+    SONGS = SONGS.concat(JSON.parse(fs.readFileSync(SONGS_FILE, 'utf8')));
 }
 
 const rooms = new Map();
 
-// --- ROUTES ADMIN ---
-// Route pour récupérer les stats (salles actives)
-app.post('/api/admin/stats', (req, res) => {
-    if (req.body.password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Mot de passe incorrect' });
+// --- MIDDLEWARES DE SÉCURITÉ ---
+function authenticate(req, res, next) {
+    const token = req.headers['authorization'];
+    if (!token || !sessions.has(token)) return res.status(401).json({ error: 'Non autorisé. Reconnecte-toi.' });
+    req.user = sessions.get(token);
+    next();
+}
+
+function isRoot(req, res, next) {
+    if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au compte Root.' });
+    next();
+}
+
+// --- ROUTES API ADMIN ---
+
+// 1. Connexion
+app.post('/api/admin/login', (req, res) => {
+    const { username, password } = req.body;
+    const user = admins.find(u => u.username === username);
+    
+    if (!user || !bcrypt.compareSync(password, user.password)) {
+        return res.status(401).json({ error: 'Identifiant ou mot de passe incorrect.' });
+    }
+
+    // Générer un token de session unique
+    const token = crypto.randomBytes(16).toString('hex');
+    sessions.set(token, { username: user.username, role: user.role });
+    res.json({ token, role: user.role, username: user.username });
+});
+
+// 2. Stats
+app.post('/api/admin/stats', authenticate, (req, res) => {
     res.json({ rooms: rooms.size });
 });
 
-// Route pour ajouter une chanson
-app.post('/api/admin/add-song', (req, res) => {
-    if (req.body.password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Mot de passe incorrect' });
-
+// 3. Ajouter une chanson
+app.post('/api/admin/add-song', authenticate, (req, res) => {
     const { title, artist, decade, youtubeUrl } = req.body;
-
-    // Extraire l'ID YouTube depuis l'URL
     let videoId = null;
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
     const match = youtubeUrl.match(regExp);
-    if (match && match[2].length === 11) {
-        videoId = match[2];
-    } else {
-        return res.status(400).json({ error: 'Lien YouTube invalide' });
-    }
+    
+    if (match && match[2].length === 11) videoId = match[2];
+    else return res.status(400).json({ error: 'Lien YouTube invalide' });
 
-    const newSong = {
-        id: 'custom_' + Date.now(),
-        title,
-        artist,
-        decade,
-        youtubeId: videoId,
-        startAt: 15 // On met un startAt par défaut à 15s
-    };
-
+    const newSong = { id: 'custom_' + Date.now(), title, artist, decade, youtubeId: videoId, startAt: 15 };
     SONGS.push(newSong);
 
-    // Sauvegarder dans le fichier songs.json
     try {
         const customSongs = SONGS.filter(s => s.id.startsWith('custom_'));
         fs.writeFileSync(SONGS_FILE, JSON.stringify(customSongs, null, 2));
-        res.json({ success: true, message: 'Chanson ajoutée avec succès !' });
+        res.json({ success: true, message: 'Chanson ajoutée !' });
     } catch (e) {
-        console.error(e);
-        res.status(500).json({ error: 'Erreur lors de la sauvegarde' });
+        res.status(500).json({ error: 'Erreur de sauvegarde' });
     }
 });
 
+// 4. Créer un Admin (Seulement Root)
+app.post('/api/admin/create-user', authenticate, isRoot, (req, res) => {
+    const { newUsername, newPassword } = req.body;
+    
+    if (admins.find(u => u.username === newUsername)) {
+        return res.status(400).json({ error: 'Cet identifiant existe déjà.' });
+    }
+
+    const hashedPassword = bcrypt.hashSync(newPassword, 10);
+    admins.push({ username: newUsername, password: hashedPassword, role: "admin" });
+    
+    try {
+        fs.writeFileSync(ADMINS_FILE, JSON.stringify(admins, null, 2));
+        res.json({ success: true, message: `Admin ${newUsername} créé !` });
+    } catch (e) {
+        res.status(500).json({ error: 'Erreur lors de la création.' });
+    }
+});
 
 // --- LOGIQUE DU JEU (SOCKET.IO) ---
+// (Inchangé, je le remets pour que tu puisses copier-coller tout le fichier)
 io.on('connection', (socket) => {
-  // ... (Le code des sockets reste exactement le même qu'avant)
   socket.on('createRoom', ({ playerName, decade }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
     rooms.set(roomId, { players: new Map(), currentSong: null, buzzedPlayerId: null, usedSongIds: new Set(), decade });
