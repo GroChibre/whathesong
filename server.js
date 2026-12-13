@@ -113,40 +113,21 @@ app.post('/api/admin/stats', authenticate, (req, res) => res.json({ rooms: rooms
 app.get('/api/categories', async (req, res) => res.json(await Category.find()));
 app.post('/api/admin/add-category', authenticate, async (req, res) => { if (!req.body.name) return res.status(400); await Category.create({ name: req.body.name }); res.json({ success: true }); });
 
-// 👇 NOUVELLES ROUTES POUR MODIFIER/SUPPRIMER LES CATÉGORIES 👇
 app.post('/api/admin/rename-category', authenticate, async (req, res) => {
     const { oldName, newName } = req.body;
     if (!oldName || !newName) return res.status(400).json({ error: 'Noms manquants' });
-    
-    // 1. Mettre à jour la liste des catégories
     await Category.findOneAndUpdate({ name: oldName }, { name: newName });
-    
-    // 2. Mettre à jour toutes les musiques qui possédaient cette catégorie
-    await Song.updateMany(
-        { category: oldName },
-        { $set: { "category.$[elem]": newName } },
-        { arrayFilters: [{ "elem": oldName }] }
-    );
-    
-    res.json({ success: true, message: 'Catégorie renommée avec succès !' });
+    await Song.updateMany({ category: oldName }, { $set: { "category.$[elem]": newName } }, { arrayFilters: [{ "elem": oldName }] });
+    res.json({ success: true, message: 'Catégorie renommée !' });
 });
 
 app.post('/api/admin/delete-category', authenticate, async (req, res) => {
     const { name } = req.body;
     if (!name) return res.status(400).json({ error: 'Nom manquant' });
-
-    // 1. Supprimer la catégorie
     await Category.findOneAndDelete({ name });
-    
-    // 2. Retirer cette catégorie de toutes les musiques
-    await Song.updateMany(
-        { category: name },
-        { $pull: { category: name } }
-    );
-
+    await Song.updateMany({ category: name }, { $pull: { category: name } });
     res.json({ success: true, message: 'Catégorie supprimée.' });
 });
-// 👆 FIN NOUVELLES ROUTES 👆
 
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
     const { title, artist, youtubeUrl } = req.body;
@@ -180,13 +161,31 @@ app.post('/api/admin/history', authenticate, isRoot, async (req, res) => res.jso
 
 // --- LOGIQUE DU JEU ---
 io.on('connection', (socket) => {
-  socket.on('createRoom', ({ playerName, avatar, category, duration, mode }) => {
+  
+  // 👇 MISE À JOUR : On reçoit un tableau de catégories et un nombre max de musiques
+  socket.on('createRoom', ({ playerName, avatar, categories, duration, mode, maxSongs }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-    rooms.set(roomId, { players: new Map(), currentSong: null, usedSongIds: new Set(), category: category || 'Général', duration: duration || 20, mode: mode || 'normal', playerProgress: {}, readyPlayers: new Set() });
+    
+    // Si maxSongs est 0 ou non défini, on met une très grande limite (infini)
+    const songLimit = (maxSongs && maxSongs > 0) ? maxSongs : 9999;
+
+    rooms.set(roomId, { 
+        players: new Map(), 
+        currentSong: null, 
+        usedSongIds: new Set(), 
+        categories: categories || ['Général'], 
+        duration: duration || 20, 
+        mode: mode || 'normal', 
+        maxSongs: songLimit,
+        playedCount: 0, // Compteur de chansons jouées
+        playerProgress: {}, 
+        readyPlayers: new Set() 
+    });
+    
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, avatar, score: 0 });
     socket.join(roomId);
-    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), category: room.category, mode: room.mode });
+    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs });
   });
 
   socket.on('joinRoom', ({ roomId, playerName, avatar }) => {
@@ -195,7 +194,7 @@ io.on('connection', (socket) => {
     room.players.set(socket.id, { name: playerName, avatar, score: 0 });
     socket.join(roomId);
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), category: room.category, mode: room.mode });
+    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs });
   });
 
   socket.on('sendMessage', ({ roomId, message }) => {
@@ -208,20 +207,40 @@ io.on('connection', (socket) => {
   socket.on('startNewSong', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
-    const allSongs = await Song.find({ category: room.category });
+
+    // 👇 VÉRIFICATION DU NOMBRE MAX DE MUSIQUES 👇
+    if (room.playedCount >= room.maxSongs) {
+        const finalScores = getPlayersList(roomId);
+        await History.create({ category: room.categories.join(' + '), winner: finalScores[0]?.name || 'Personne', scores: finalScores });
+        return io.to(roomId).emit('gameOver', { message: `Partie terminée ! Vous avez joué les ${room.maxSongs} musiques.`, players: finalScores });
+    }
+
+    // 👇 RECHERCHE DANS LES CATÉGORIES SÉLECTIONNÉES 👇
+    const allSongs = await Song.find({ category: { $in: room.categories } });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
+    
     if (availableSongs.length === 0) {
         const finalScores = getPlayersList(roomId);
-        await History.create({ category: room.category, winner: finalScores[0]?.name || 'Personne', scores: finalScores });
-        return io.to(roomId).emit('gameOver', { message: `Plus de chansons !`, players: finalScores });
+        await History.create({ category: room.categories.join(' + '), winner: finalScores[0]?.name || 'Personne', scores: finalScores });
+        return io.to(roomId).emit('gameOver', { message: `Plus de chansons disponibles dans ces thèmes !`, players: finalScores });
     }
+    
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
     room.playerProgress = {};
     room.readyPlayers.clear(); 
     room.songStartTime = Date.now();
-    io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration });
+    room.playedCount++; // 👈 On incrémente le compteur
+
+    // On envoie aussi le compteur au client pour qu'il l'affiche
+    io.to(roomId).emit('newSong', { 
+        youtubeId: song.youtubeId, 
+        startAt: song.startAt, 
+        duration: room.duration,
+        currentCount: room.playedCount,
+        maxSongs: room.maxSongs
+    });
   });
 
   socket.on('submitAnswer', async ({ roomId, titleGuess, artistGuess, isDouble }) => {
