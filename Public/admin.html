@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔧 Admin - Blind Test</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #0f0f1a; color: #e5e5f0; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .container { width: 100%; max-width: 500px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; }
+        h1 { text-align: center; color: #6366f1; margin-top: 0; }
+        .hidden { display: none !important; }
+        input, select, button { font-family: inherit; font-size: 1rem; width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #2a2a4a; box-sizing: border-box; margin-bottom: 10px; }
+        input, select { background: #0f0f1a; color: #e5e5f0; }
+        button { background: #6366f1; color: white; font-weight: 600; cursor: pointer; border: none; }
+        button:hover { background: #818cf8; }
+        .stat-box { background: #0f0f1a; border: 1px solid #2a2a4a; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 20px; }
+        .stat-number { font-size: 3rem; font-weight: bold; color: #10b981; margin-top: 10px; }
+        .msg { text-align: center; font-weight: bold; margin-top: 10px; height: 20px; }
+        .success { color: #10b981; }
+        .error { color: #ef4444; }
+        label { font-size: 0.85rem; color: #8888a0; margin-bottom: 4px; display: block; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🔧 Panneau Admin</h1>
+
+    <!-- Écran de login -->
+    <div id="loginScreen">
+        <label>Mot de passe administrateur</label>
+        <input type="password" id="adminPassword" placeholder="Entrez le mot de passe...">
+        <button onclick="login()">Se connecter</button>
+        <div id="loginMsg" class="msg error"></div>
+    </div>
+
+    <!-- Écran admin -->
+    <div id="adminScreen" class="hidden">
+        <div class="stat-box">
+            <div style="color: #8888a0; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 1px;">Salles actives en ce moment</div>
+            <div class="stat-number" id="roomCount">0</div>
+            <button onclick="refreshStats()" style="margin-top: 15px; background: #2a2a4a; font-size: 0.8rem;">Actualiser</button>
+        </div>
+
+        <h3 style="margin-bottom: 10px; color: #6366f1;">Ajouter une musique</h3>
+        <label>Titre de la chanson</label>
+        <input type="text" id="songTitle" placeholder="Ex: Bohemian Rhapsody">
+        
+        <label>Artiste</label>
+        <input type="text" id="songArtist" placeholder="Ex: Queen">
+        
+        <label>Décennie</label>
+        <select id="songDecade">
+            <option value="80">Années 80</option>
+            <option value="90">Années 90</option>
+            <option value="2000">Années 2000</option>
+            <option value="2010">Années 2010</option>
+        </select>
+
+        <label>Lien YouTube</label>
+        <input type="text" id="songUrl" placeholder="Ex: https://www.youtube.com/watch?v=fJ9rUzIMcZQ">
+        
+        <button onclick="addSong()" style="margin-top: 10px;">Ajouter la musique</button>
+        <div id="formMsg" class="msg"></div>
+    </div>
+</div>
+
+<script>
+    let password = "";
+
+    async function login() {
+        password = document.getElementById('adminPassword').value;
+        const res = await fetch('/api/admin/stats', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password })
+        });
+        
+        if (res.ok) {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('adminScreen').classList.remove('hidden');
+            updateRoomCount();
+            setInterval(updateRoomCount, 5000); // Mise à jour auto toutes les 5s
+        } else {
+            document.getElementById('loginMsg').textContent = "Mot de passe incorrect !";
+        }
+    }
+
+    async function updateRoomCount() {
+        const res = await fetch('/api/admin/stats', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password })
+        });
+        if (res.ok) {
+            const data = await res.json();
+            document.getElementById('roomCount').textContent = data.rooms;
+        }
+    }
+
+    function refreshStats() {
+        updateRoomCount();
+    }
+
+    async function addSong() {
+        const title = document.getElementById('songTitle').value.trim();
+        const artist = document.getElementById('songArtist').value.trim();
+        const decade = document.getElementById('songDecade').value;
+        const youtubeUrl = document.getElementById('songUrl').value.trim();
+        const msgDiv = document.getElementById('formMsg');
+
+        if (!title || !artist || !youtubeUrl) {
+            msgDiv.textContent = "Remplis tous les champs !";
+            msgDiv.className = "msg error";
+            return;
+        }
+
+        const res = await fetch('/api/admin/add-song', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password, title, artist, decade, youtubeUrl })
+        });
+
+        const data = await res.json();
+        if (res.ok) {
+            msgDiv.textContent = "✅ " + data.message;
+            msgDiv.className = "msg success";
+            // Vider le formulaire
+            document.getElementById('songTitle').value = '';
+            document.getElementById('songArtist').value = '';
+            document.getElementById('songUrl').value = '';
+        } else {
+            msgDiv.textContent = "❌ " + data.error;
+            msgDiv.className = "msg error";
+        }
+    }
+</script>
+</body>
+</html>
