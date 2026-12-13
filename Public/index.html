@@ -46,8 +46,20 @@
         .chat-input-wrapper input { margin: 0; padding: 8px; font-size: 0.85rem; }
         .chat-input-wrapper button { width: auto; padding: 8px 12px; margin: 0; }
 
-        .timer-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; margin-bottom: 15px; }
+        /* 👇 CONTROLES DU HAUT (CHRONO + VOLUME) 👇 */
+        .top-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 20px; }
+        .timer-wrapper { flex: 1; }
+        .timer-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; }
         .timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--primary), #ec4899); transition: width 0.1s linear; }
+        
+        .volume-wrapper { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.2); padding: 8px 16px; border-radius: 12px; border: 1px solid var(--border); flex-shrink: 0; }
+        .volume-icon { font-size: 1.2rem; cursor: pointer; transition: transform 0.2s; }
+        .volume-icon:hover { transform: scale(1.1); }
+        input[type="range"] { -webkit-appearance: none; width: 80px; background: transparent; cursor: pointer; }
+        input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: var(--primary); margin-top: -5px; box-shadow: 0 0 10px var(--primary-glow); transition: transform 0.1s; }
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
         .answer-zone { background: rgba(0,0,0,0.3); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; text-align: left; }
         .answer-zone input { margin-bottom: 12px; }
         .cover-img { width: 100%; max-width: 250px; border-radius: 12px; margin-bottom: 15px; background: var(--bg); }
@@ -55,16 +67,9 @@
         .shake { animation: shake 0.5s; border-color: var(--danger) !important; }
         @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
         
-        /* 👇 CORRECTION DE L'ÉCRAN DE FIN : Il prend tout l'écran (fixed) 👇 */
-        #endGameScreen { 
-            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; 
-            background: rgba(11, 11, 19, 0.95); backdrop-filter: blur(10px);
-            display: flex; flex-direction: column; justify-content: center; align-items: center; 
-            z-index: 1000; text-align: center; padding: 20px;
-        }
+        #endGameScreen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(11, 11, 19, 0.95); backdrop-filter: blur(10px); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; text-align: center; padding: 20px; }
         .trophy { font-size: 6rem; animation: bounce 1s infinite alternate; margin-bottom: 20px; filter: drop-shadow(0 0 30px rgba(245, 158, 11, 0.6)); }
         @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
-        
         .confetti { position: fixed; width: 10px; height: 10px; opacity: 0; animation: fall 3s linear infinite; z-index: 1001; }
         @keyframes fall { 0% { transform: translateY(-100px) rotate(0deg); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg); opacity: 0; } }
 
@@ -123,9 +128,18 @@
         
         <div class="game-layout">
             <div class="main-area">
-                <div id="timerWrapper" class="hidden">
-                    <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+                
+                <!-- 👇 BARRE DE TEMPS + VOLUME EN HAUT 👇 -->
+                <div id="topControls" class="top-controls hidden">
+                    <div class="timer-wrapper">
+                        <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+                    </div>
+                    <div class="volume-wrapper">
+                        <span class="volume-icon" id="volumeIcon">🔊</span>
+                        <input type="range" id="volumeSlider" min="0" max="100" value="100">
+                    </div>
                 </div>
+
                 <div id="songStatus" style="font-size: 1.2rem; font-weight: 600; margin: 20px 0;">Prêt ?</div>
                 <div id="player" style="display:none;"></div>
                 
@@ -163,8 +177,6 @@
             </div>
         </div>
     </div>
-
-    <!-- 👇 L'ÉCRAN DE FIN EST MAINTENANT EN DEHORS DU CONTAINER 👇 -->
 </div>
 
 <div id="endGameScreen" class="hidden">
@@ -185,6 +197,33 @@
     let ytReady = false;
     let timerInterval = null;
     let audioCtx = null;
+    let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
+
+    // --- GESTION DU VOLUME ---
+    $('volumeSlider').value = currentVolume;
+    updateVolumeIcon(currentVolume);
+
+    $('volumeSlider').addEventListener('input', (e) => {
+        currentVolume = parseInt(e.target.value);
+        localStorage.setItem('blindtest_volume', currentVolume);
+        updateVolumeIcon(currentVolume);
+        if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume);
+    });
+
+    $('volumeIcon').addEventListener('click', () => {
+        if (currentVolume > 0) currentVolume = 0;
+        else currentVolume = 100;
+        $('volumeSlider').value = currentVolume;
+        localStorage.setItem('blindtest_volume', currentVolume);
+        updateVolumeIcon(currentVolume);
+        if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume);
+    });
+
+    function updateVolumeIcon(vol) {
+        if (vol === 0) $('volumeIcon').textContent = '🔇';
+        else if (vol < 50) $('volumeIcon').textContent = '🔉';
+        else $('volumeIcon').textContent = '🔊';
+    }
 
     function initAudio() {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -233,7 +272,7 @@
     }
 
     window.onYouTubeIframeAPIReady = () => {
-        ytPlayer = new YT.Player('player', { height: '0', width: '0', playerVars: { autoplay: 0, controls: 0 }, events: { 'onReady': () => { ytReady = true; } } });
+        ytPlayer = new YT.Player('player', { height: '0', width: '0', playerVars: { autoplay: 0, controls: 0 }, events: { 'onReady': () => { ytReady = true; ytPlayer.setVolume(currentVolume); } } });
     };
 
     $('createRoomBtn').onclick = () => {
@@ -315,8 +354,8 @@
         $('submitAnswerBtn').disabled = false; $('submitAnswerBtn').textContent = '✅ Valider'; $('submitAnswerBtn').className = '';
         
         $('revealBtn').classList.remove('hidden'); 
+        $('topControls').classList.remove('hidden'); // 👈 Affiche le chrono + volume
 
-        $('timerWrapper').classList.remove('hidden');
         let timeLeft = duration;
         $('timerFill').style.width = '100%'; $('timerFill').style.background = 'linear-gradient(90deg, var(--primary), #ec4899)';
         
@@ -336,6 +375,7 @@
         }, 100);
 
         ytPlayer.loadVideoById({ videoId: youtubeId, startSeconds: startAt });
+        ytPlayer.setVolume(currentVolume); // 👈 Applique le volume à chaque musique
     });
 
     socket.on('answerResult', ({ pointsGagnes, titleFound, artistFound, total, eliminated }) => {
@@ -372,7 +412,7 @@
     socket.on('songRevealed', async ({ song, players }) => {
         clearInterval(timerInterval); if (ytPlayer) ytPlayer.pauseVideo();
         $('answerZone').style.display = 'none'; 
-        $('timerWrapper').classList.add('hidden');
+        $('topControls').classList.add('hidden'); // 👈 Cache le chrono + volume pendant la révélation
         $('revealBtn').classList.add('hidden'); 
         
         $('revealCard').classList.remove('hidden');
@@ -411,6 +451,7 @@
         socket.emit('startNewSong', currentRoomId); 
         $('revealCard').classList.add('hidden'); 
         $('revealBtn').classList.add('hidden');
+        $('topControls').classList.add('hidden');
     };
 
     $('revealBtn').onclick = () => {
