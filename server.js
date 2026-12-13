@@ -13,7 +13,7 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
-// 👇 TABLEAUX DE PHRASES DE SECOURS (Au cas où l'IA ne répond pas)
+// 👇 TABLEAUX DE PHRASES DE SECOURS (Si l'IA ne répond pas)
 const FALLBACK_ROASTS = [
     "Franchement, il fallait le faire exprès pour sortir ça ! 🤦‍♂️",
     "Même mon grand-père aurait trouvé mieux ! 👴",
@@ -32,7 +32,7 @@ const FALLBACK_HINTS = [
     "C'est un classique de la catégorie ! 🎸"
 ];
 
-// 👇 NOUVELLE FONCTION IA AVEC MESSAGES D'ERREUR DÉTAILLÉS 👇
+// 👇 FONCTION IA AVEC TIMEOUT ET GESTION D'ERREUR 👇
 async function callGemini(prompt) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -54,7 +54,6 @@ async function callGemini(prompt) {
         clearTimeout(timeoutId);
         const data = await response.json();
         
-        // 👇 SI GOOGLE RENVOIE UNE ERREUR (Quota, clé invalide...)
         if (data.error) {
             console.error("❌ ERREUR API GOOGLE :", data.error.message);
             return null;
@@ -73,14 +72,12 @@ async function callGemini(prompt) {
 async function generateRoast(guess, realTitle, realArtist) {
     const prompt = `L'utilisateur a répondu "${guess}" à la chanson "${realTitle}" de "${realArtist}". Fais un roast (vanne) drôle, taquin et très court (maximum 15 mots) en français.`;
     const result = await callGemini(prompt);
-    // Si l'IA échoue, on prend une phrase au hasard dans la liste
     return result || FALLBACK_ROASTS[Math.floor(Math.random() * FALLBACK_ROASTS.length)];
 }
 
 async function generateHint(realTitle, realArtist) {
     const prompt = `Donne un indice sur la chanson "${realTitle}" de "${realArtist}". L'indice doit être court (max 20 mots) et ne doit ABSOLUMENT PAS contenir le titre exact ou le nom de l'artiste.`;
     const result = await callGemini(prompt);
-    // Si l'IA échoue, on prend une phrase au hasard dans la liste
     return result || FALLBACK_HINTS[Math.floor(Math.random() * FALLBACK_HINTS.length)];
 }
 
@@ -91,16 +88,28 @@ mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS:
 .catch(err => console.error("❌ Erreur MongoDB:", err));
 
 // --- SCHÉMAS ---
-const SongSchema = new mongoose.Schema({ title: String, artist: String, category: [String], youtubeId: String, startAt: { type: Number, default: 15 } });
+// Le champ category est un tableau pour gérer plusieurs playlists par musique
+const SongSchema = new mongoose.Schema({ 
+    title: String, 
+    artist: String, 
+    category: [String], 
+    youtubeId: String, 
+    startAt: { type: Number, default: 15 } 
+});
 const Song = mongoose.model('Song', SongSchema);
+
 const CategorySchema = new mongoose.Schema({ name: String });
 const Category = mongoose.model('Category', CategorySchema);
+
 const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true }, password: String, role: { type: String, default: 'admin' } });
 const Admin = mongoose.model('Admin', AdminSchema);
+
 const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: 86400 } });
 const Session = mongoose.model('Session', SessionSchema);
+
 const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, date: { type: Date, default: Date.now } });
 const Log = mongoose.model('Log', LogSchema);
+
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
 const History = mongoose.model('History', HistorySchema);
 
@@ -125,7 +134,7 @@ async function authenticate(req, res, next) {
 }
 function isRoot(req, res, next) { if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' }); next(); }
 
-// --- ROUTES API ADMIN & JEU ---
+// --- ROUTES API ADMIN ---
 app.post('/api/admin/login', async (req, res) => {
     const { username, password } = req.body;
     const user = await Admin.findOne({ username });
@@ -143,18 +152,46 @@ app.post('/api/admin/login', async (req, res) => {
 app.post('/api/admin/stats', authenticate, (req, res) => res.json({ rooms: rooms.size }));
 app.get('/api/categories', async (req, res) => res.json(await Category.find()));
 app.post('/api/admin/add-category', authenticate, async (req, res) => { if (!req.body.name) return res.status(400); await Category.create({ name: req.body.name }); res.json({ success: true }); });
+
+// 👇 ROUTE ADD-SONG AVEC VÉRIFICATION DE DOUBLON 👇
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
-    const match = req.body.youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+    const { title, artist, youtubeUrl } = req.body;
+    const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
     if (!match) return res.status(400).json({ error: 'Lien invalide' });
+
+    const existingSong = await Song.findOne({ 
+        title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, 
+        artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } 
+    });
+    
+    if (existingSong) {
+        return res.status(400).json({ error: 'Cette musique (Titre + Artiste) existe déjà dans la base de données !' });
+    }
+
     await Song.create({ ...req.body, youtubeId: match[2] });
     res.json({ success: true, message: 'Chanson ajoutée !' });
 });
+
+// 👇 ROUTE EDIT-SONG AVEC VÉRIFICATION DE DOUBLON 👇
 app.post('/api/admin/edit-song', authenticate, async (req, res) => {
-    const match = req.body.youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+    const { songId, title, artist, youtubeUrl } = req.body;
+    const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
     if (!match) return res.status(400).json({ error: 'Lien invalide' });
-    await Song.findByIdAndUpdate(req.body.songId, { ...req.body, youtubeId: match[2] });
+
+    const existingSong = await Song.findOne({ 
+        _id: { $ne: songId },
+        title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, 
+        artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } 
+    });
+    
+    if (existingSong) {
+        return res.status(400).json({ error: 'Une autre musique avec ce titre et cet artiste existe déjà !' });
+    }
+
+    await Song.findByIdAndUpdate(songId, { ...req.body, youtubeId: match[2] });
     res.json({ success: true, message: 'Chanson modifiée !' });
 });
+
 app.post('/api/admin/list-songs', authenticate, async (req, res) => res.json(await Song.find()));
 app.post('/api/admin/delete-song', authenticate, async (req, res) => { await Song.findByIdAndDelete(req.body.songId); res.json({ success: true }); });
 app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => { if (await Admin.findOne({ username: req.body.newUsername })) return res.status(400); await Admin.create({ username: req.body.newUsername, password: bcrypt.hashSync(req.body.newPassword, 10), role: "admin" }); res.json({ success: true }); });
