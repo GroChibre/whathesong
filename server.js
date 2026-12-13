@@ -7,40 +7,53 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// 👇 C'EST ICI QUE LA MODIF A ÉTÉ FAITE (Public avec un P majuscule) 👇
 app.use(express.static(path.join(__dirname, 'Public')));
 
-// Base de données de chansons (tu peux en ajouter autant que tu veux)
+// 🎵 LA PLAYLIST (J'ai mis des exemples pour chaque décennie)
 const SONGS = [
-  { id: '1', title: 'Never Gonna Give You Up', artist: 'Rick Astley', youtubeId: 'dQw4w9WgXcQ', startAt: 20 },
-  { id: '2', title: 'Despacito', artist: 'Luis Fonsi', youtubeId: 'kJQP7kiw5Fk', startAt: 30 },
-  { id: '3', title: 'Bohemian Rhapsody', artist: 'Queen', youtubeId: 'fJ9rUzIMcZQ', startAt: 45 },
-  // ... Ajoute les tiennes
+  // --- ANNÉES 80 ---
+  { id: '80_1', title: 'Take On Me', artist: 'a-ha', decade: '80', youtubeId: 'djV11Xbc914', startAt: 15 },
+  { id: '80_2', title: 'Billie Jean', artist: 'Michael Jackson', decade: '80', youtubeId: 'Zi_XLOBDo_Y', startAt: 20 },
+  { id: '80_3', title: 'Sweet Dreams', artist: 'Eurythmics', decade: '80', youtubeId: 'qeMFqkcPYcg', startAt: 10 },
+  
+  // --- ANNÉES 90 ---
+  { id: '90_1', title: '...Baby One More Time', artist: 'Britney Spears', decade: '90', youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
+  { id: '90_2', title: 'Wonderwall', artist: 'Oasis', decade: '90', youtubeId: 'bx1Bh8ZvH84', startAt: 30 },
+  { id: '90_3', title: 'Wannabe', artist: 'Spice Girls', decade: '90', youtubeId: 'gJLIiF15wjQ', startAt: 15 },
+  
+  // --- ANNÉES 2000 ---
+  { id: '00_1', title: 'Seven Nation Army', artist: 'The White Stripes', decade: '2000', youtubeId: '0J2QdDbelmY', startAt: 10 },
+  { id: '00_2', title: 'Crazy in Love', artist: 'Beyoncé', decade: '2000', youtubeId: 'ViwtNLUqkMY', startAt: 5 },
+  { id: '00_3', title: 'Toxic', artist: 'Britney Spears', decade: '2000', youtubeId: 'LOZuxwVk7TU', startAt: 15 },
+  
+  // --- ANNÉES 2010 ---
+  { id: '10_1', title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', decade: '2010', youtubeId: 'OPf0YbXqDm0', startAt: 25 },
+  { id: '10_2', title: 'Get Lucky', artist: 'Daft Punk', decade: '2010', youtubeId: '5NV6Rdv1a3I', startAt: 20 },
+  { id: '10_3', title: 'Shape of You', artist: 'Ed Sheeran', decade: '2010', youtubeId: 'JGwWNGJdvx8', startAt: 25 },
+  
+  // 👇 AJOUTE TES CHANSONS ICI EN RESPECTANT LE FORMAT 👇
 ];
 
-// Stockage en mémoire des salles de jeu
 const rooms = new Map();
 
 io.on('connection', (socket) => {
   console.log('Nouveau joueur connecté:', socket.id);
 
-  // --- Créer une salle ---
   socket.on('createRoom', ({ playerName }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
     rooms.set(roomId, {
       players: new Map(),
       currentSong: null,
       buzzedPlayerId: null,
-      usedSongIds: new Set(),
+      usedSongIds: new Set(), // On garde une trace globale des chansons jouées
+      currentDecade: null // On mémorise la décennie en cours
     });
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
     socket.emit('roomCreated', { roomId, players: getPlayersList(roomId) });
-    console.log(`Salle ${roomId} créée par ${playerName}`);
   });
 
-  // --- Rejoindre une salle ---
   socket.on('joinRoom', ({ roomId, playerName }) => {
     if (!rooms.has(roomId)) {
       return socket.emit('errorMsg', 'Cette salle n\'existe pas.');
@@ -48,46 +61,53 @@ io.on('connection', (socket) => {
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
-    // Prévenir tout le monde
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
     socket.emit('roomJoined', { roomId, players: getPlayersList(roomId) });
-    console.log(`${playerName} a rejoint la salle ${roomId}`);
   });
 
-  // --- Lancer une nouvelle chanson ---
-  socket.on('startNewSong', (roomId) => {
+  // --- Lancer une chanson selon la décennie ---
+  socket.on('startNewSong', ({ roomId, decade }) => {
     const room = rooms.get(roomId);
     if (!room) return;
 
-    // Choisir une chanson non utilisée
-    const availableSongs = SONGS.filter(s => !room.usedSongIds.has(s.id));
-    if (availableSongs.length === 0) {
-      return io.to(roomId).emit('gameOver', 'Toutes les chansons ont été jouées !');
+    // Si on change de décennie, on "nettoie" les chansons déjà jouées pour cette nouvelle décennie
+    if (room.currentDecade !== decade) {
+      room.currentDecade = decade;
+      // On retire de la liste "usedSongIds" toutes les chansons de l'ancienne décennie
+      // pour qu'elles soient à nouveau disponibles si on y retourne plus tard.
+      const songsOfNewDecade = SONGS.filter(s => s.decade === decade).map(s => s.id);
+      room.usedSongIds = new Set([...room.usedSongIds].filter(id => !songsOfNewDecade.includes(id)));
     }
+
+    // Filtrer par décennie ET non jouées
+    const availableSongs = SONGS.filter(s => 
+      s.decade === decade && !room.usedSongIds.has(s.id)
+    );
+
+    if (availableSongs.length === 0) {
+      return io.to(roomId).emit('gameOver', `Toutes les chansons des années ${decade} ont été jouées ! Change de décennie.`);
+    }
+    
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song.id);
     room.currentSong = song;
-    room.buzzedPlayerId = null; // Réinitialiser le buzz
+    room.buzzedPlayerId = null;
 
-    // Envoyer la chanson à tous les joueurs de la salle
     io.to(roomId).emit('newSong', {
       youtubeId: song.youtubeId,
       startAt: song.startAt,
-      duration: 20, // Durée de l'extrait
+      duration: 20,
     });
   });
 
-  // --- Un joueur buzz ---
   socket.on('buzz', ({ roomId }) => {
     const room = rooms.get(roomId);
-    if (!room || room.buzzedPlayerId) return; // Si déjà quelqu'un a buzzé
+    if (!room || room.buzzedPlayerId) return;
     room.buzzedPlayerId = socket.id;
     const player = room.players.get(socket.id);
-    // Informer tout le monde que ce joueur a le buzz
     io.to(roomId).emit('playerBuzzed', player.name);
   });
 
-  // --- Un joueur valide sa réponse ---
   socket.on('submitAnswer', ({ roomId, answer }) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
@@ -96,9 +116,7 @@ io.on('connection', (socket) => {
     const buzzedPlayer = room.players.get(room.buzzedPlayerId);
 
     if (isCorrect && buzzedPlayer) {
-      // Incrémenter le score
       buzzedPlayer.score += 1;
-      // Révéler la réponse à tout le monde
       io.to(roomId).emit('songRevealed', {
         correct: true,
         song: room.currentSong,
@@ -106,7 +124,6 @@ io.on('connection', (socket) => {
         players: getPlayersList(roomId),
       });
     } else {
-      // Mauvaise réponse
       io.to(roomId).emit('songRevealed', {
         correct: false,
         song: room.currentSong,
@@ -118,7 +135,6 @@ io.on('connection', (socket) => {
     room.buzzedPlayerId = null;
   });
 
-  // --- Révéler la réponse sans buzz ---
   socket.on('revealAnswer', (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
@@ -132,14 +148,12 @@ io.on('connection', (socket) => {
     room.buzzedPlayerId = null;
   });
 
-  // --- Déconnexion ---
   socket.on('disconnect', () => {
     for (const [roomId, room] of rooms.entries()) {
       if (room.players.has(socket.id)) {
         room.players.delete(socket.id);
         if (room.players.size === 0) {
           rooms.delete(roomId);
-          console.log(`Salle ${roomId} supprimée (vide).`);
         } else {
           io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
         }
@@ -157,5 +171,5 @@ function getPlayersList(roomId) {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  console.log(`Serveur de blind test en écoute sur http://localhost:${PORT}`);
+  console.log(`Serveur en écoute sur http://localhost:${PORT}`);
 });
