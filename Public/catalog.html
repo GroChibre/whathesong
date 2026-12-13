@@ -24,8 +24,8 @@
         .song-artist { color: #a0a0b8; font-size: 0.9rem; }
         .badge { background: #6366f1; color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; display: inline-block; }
         
-        #errorMsg { color: #ef4444; text-align: center; margin-top: 20px; }
         .hidden { display: none !important; }
+        #loading { text-align: center; color: #8888a0; margin-top: 20px; }
     </style>
 </head>
 <body>
@@ -35,8 +35,7 @@
         <a href="/admin.html" class="btn">⬅️ Retour Admin</a>
     </div>
 
-    <div id="loading" style="text-align: center; color: #8888a0;">Chargement des musiques...</div>
-    <div id="errorMsg" class="hidden">Erreur d'authentification. <a href="/admin.html" style="color: #6366f1;">Reconnecte-toi ici</a>.</div>
+    <div id="loading">Vérification de la connexion...</div>
 
     <table id="songTable" class="hidden">
         <thead>
@@ -54,12 +53,12 @@
 </div>
 
 <script>
-    // On récupère le token de connexion depuis la mémoire du navigateur
     const token = localStorage.getItem('adminToken');
 
     async function loadCatalog() {
+        // Si pas de token, on redirige direct vers l'admin
         if (!token) {
-            showError();
+            window.location.href = '/admin.html';
             return;
         }
 
@@ -69,22 +68,26 @@
                 headers: { 'Content-Type': 'application/json', 'Authorization': token }
             });
 
-            if (!res.ok) {
-                showError();
+            // Si le serveur ne reconnaît pas le token (erreur 401), on nettoie et on redirige
+            if (res.status === 401) {
+                localStorage.removeItem('adminToken');
+                localStorage.removeItem('adminRole');
+                localStorage.removeItem('adminUsername');
+                window.location.href = '/admin.html';
                 return;
             }
+
+            if (!res.ok) throw new Error("Erreur serveur");
 
             const songs = await res.json();
             const tbody = document.getElementById('songTableBody');
             tbody.innerHTML = '';
 
-            // Trier par décennie puis par titre pour faire propre
+            // Trier par décennie puis par titre
             songs.sort((a, b) => a.decade.localeCompare(b.decade) || a.title.localeCompare(b.title));
 
             songs.forEach(song => {
                 const tr = document.createElement('tr');
-                
-                // Utilisation de l'image miniature de YouTube
                 const thumbnailUrl = `https://img.youtube.com/vi/${song.youtubeId}/mqdefault.jpg`;
 
                 tr.innerHTML = `
@@ -100,16 +103,11 @@
             document.getElementById('songTable').classList.remove('hidden');
 
         } catch (e) {
-            showError();
+            // En cas d'erreur réseau, on redirige aussi
+            window.location.href = '/admin.html';
         }
     }
 
-    function showError() {
-        document.getElementById('loading').classList.add('hidden');
-        document.getElementById('errorMsg').classList.remove('hidden');
-    }
-
-    // Lancer le chargement au démarrage
     loadCatalog();
 </script>
 </body>
