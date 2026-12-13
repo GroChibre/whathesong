@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🔧 Admin - Blind Test</title>
+    <title>🔧 Admin - WhatheSong</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
     <style>
         :root { --bg: #0b0b13; --card: #1a1a2e; --border: #2a2a4a; --accent: #6366f1; --text: #f8fafc; --dim: #94a3b8; }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
@@ -36,16 +37,15 @@
         .stat-box { background: rgba(0,0,0,0.2); border: 1px solid var(--border); padding: 30px; border-radius: 12px; text-align: center; margin-bottom: 20px; }
         .stat-number { font-size: 4rem; font-weight: bold; color: #10b981; margin-top: 10px; }
 
-        .list-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; max-height: 300px; overflow-y: auto; }
+        .list-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; max-height: 400px; overflow-y: auto; }
         .list-item { display: flex; justify-content: space-between; padding: 12px 15px; border-bottom: 1px solid var(--border); align-items: center; }
         .list-item:last-child { border-bottom: none; }
-        .delete-btn { background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1.2rem; width: auto; margin: 0; }
+        .action-btns { display: flex; gap: 8px; }
+        .action-btns button { width: auto; margin: 0; padding: 6px 12px; font-size: 0.8rem; }
 
         table { width: 100%; border-collapse: collapse; text-align: left; }
         th { padding: 12px; border-bottom: 2px solid var(--border); color: var(--dim); font-size: 0.8rem; text-transform: uppercase; }
         td { padding: 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
-        .action-btns { display: flex; gap: 8px; }
-        .action-btns button { width: auto; margin: 0; padding: 6px 12px; font-size: 0.8rem; }
 
         .msg { text-align: center; font-weight: bold; margin-top: 10px; font-size: 0.9rem; min-height: 20px; }
         .success { color: #10b981; }
@@ -93,6 +93,7 @@
         </div>
 
         <div id="tab-add" class="tab-content">
+            <h3 id="formTitle" style="margin-bottom: 15px; color: var(--accent);">Ajouter une nouvelle musique</h3>
             <label>Titre</label>
             <input type="text" id="songTitle" placeholder="Ex: Bohemian Rhapsody">
             <label>Artiste</label>
@@ -104,19 +105,19 @@
             <label>Démarrage de l'extrait (secondes)</label>
             <input type="number" id="songStartAt" value="15" min="0" max="300">
             
-            <!-- 👇 Mini pré-écoute 👇 -->
             <div id="previewContainer" style="display:none; margin-bottom: 15px;">
                 <label>Pré-écoute :</label>
                 <div id="ytPreview"></div>
             </div>
 
-            <button onclick="addSong()">Ajouter la musique</button>
+            <button id="submitSongBtn" onclick="saveSong()">Ajouter la musique</button>
+            <button id="cancelEditBtn" class="secondary hidden" onclick="cancelEdit()" style="margin-top: 10px;">Annuler la modification</button>
             <div id="formMsg" class="msg"></div>
         </div>
 
         <div id="tab-manage" class="tab-content">
             <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
-                <p style="color: var(--dim);">Toutes les musiques de la base.</p>
+                <p style="color: var(--dim);">Toutes les musiques (triées par titre).</p>
                 <a href="#" id="catalogLink" style="color: #10b981; text-decoration: none; font-weight: bold;">📚 Catalogue</a>
             </div>
             <div id="songListContainer" class="list-box"></div>
@@ -167,6 +168,7 @@
     let role = localStorage.getItem('adminRole');
     let username = localStorage.getItem('adminUsername');
     let previewPlayer = null;
+    let editingSongId = null; // 👈 Variable pour savoir si on modifie une musique
 
     window.onload = () => { if (token) showAdminScreen(); };
 
@@ -233,14 +235,13 @@
             document.getElementById('previewContainer').style.display = 'none';
         }
     }
-    // Charger l'API YT pour l'admin
     const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
 
     // --- CATÉGORIES ---
     async function loadCategoriesForSelect() {
         const res = await fetch('/api/categories');
         const cats = await res.json();
-        const selects = [document.getElementById('songCategory'), document.getElementById('setupCategory')];
+        const selects = [document.getElementById('songCategory')];
         selects.forEach(sel => {
             if(!sel) return;
             sel.innerHTML = '';
@@ -264,8 +265,8 @@
         if(res.ok) { document.getElementById('newCatName').value = ''; loadCategories(); loadCategoriesForSelect(); }
     }
 
-    // --- SONGS ---
-    async function addSong() {
+    // --- SONGS (Ajout & Modification) ---
+    async function saveSong() {
         const title = document.getElementById('songTitle').value.trim();
         const artist = document.getElementById('songArtist').value.trim();
         const category = document.getElementById('songCategory').value;
@@ -273,13 +274,54 @@
         const startAt = document.getElementById('songStartAt').value;
         if (!title || !artist || !youtubeUrl) return document.getElementById('formMsg').textContent = "Champs vides !";
 
-        const res = await fetch('/api/admin/add-song', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ title, artist, category, youtubeUrl, startAt }) });
+        let url = '/api/admin/add-song';
+        let bodyData = { title, artist, category, youtubeUrl, startAt };
+        
+        if (editingSongId) {
+            url = '/api/admin/edit-song';
+            bodyData.songId = editingSongId;
+        }
+
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify(bodyData) });
         const data = await res.json();
+        
         if (res.ok) {
-            document.getElementById('formMsg').textContent = "✅ " + data.message; document.getElementById('formMsg').className = "msg success";
-            document.getElementById('songTitle').value = ''; document.getElementById('songArtist').value = ''; document.getElementById('songUrl').value = '';
-            document.getElementById('previewContainer').style.display = 'none'; if(previewPlayer) previewPlayer.stopVideo();
-        } else { document.getElementById('formMsg').textContent = "❌ " + data.error; }
+            document.getElementById('formMsg').textContent = "✅ " + data.message; 
+            document.getElementById('formMsg').className = "msg success";
+            cancelEdit(); // Reset le formulaire
+        } else { 
+            document.getElementById('formMsg').textContent = "❌ " + data.error; 
+            document.getElementById('formMsg').className = "msg error";
+        }
+    }
+
+    function editSong(song) {
+        editingSongId = song._id;
+        document.getElementById('formTitle').textContent = "Modifier la musique";
+        document.getElementById('songTitle').value = song.title;
+        document.getElementById('songArtist').value = song.artist;
+        document.getElementById('songCategory').value = song.category;
+        document.getElementById('songUrl').value = `https://youtube.com/watch?v=${song.youtubeId}`;
+        document.getElementById('songStartAt').value = song.startAt;
+        document.getElementById('submitSongBtn').textContent = "Mettre à jour la musique";
+        document.getElementById('cancelEditBtn').classList.remove('hidden');
+        updatePreview();
+        switchTab('add');
+    }
+
+    function cancelEdit() {
+        editingSongId = null;
+        document.getElementById('formTitle').textContent = "Ajouter une nouvelle musique";
+        document.getElementById('songTitle').value = '';
+        document.getElementById('songArtist').value = '';
+        document.getElementById('songUrl').value = '';
+        document.getElementById('songStartAt').value = '15';
+        document.getElementById('submitSongBtn').textContent = "Ajouter la musique";
+        document.getElementById('cancelEditBtn').classList.add('hidden');
+        document.getElementById('formMsg').textContent = '';
+        document.getElementById('previewContainer').style.display = 'none';
+        if(previewPlayer) previewPlayer.stopVideo();
+        switchTab('manage'); // Retour à la liste
     }
 
     async function loadSongs() {
@@ -287,16 +329,26 @@
         if (res.ok) {
             const songs = await res.json();
             const container = document.getElementById('songListContainer'); container.innerHTML = '';
-            songs.forEach(song => {
+            // 👇 TRI ALPHABÉTIQUE ICI
+            songs.sort((a, b) => a.title.localeCompare(b.title)).forEach(song => {
                 const div = document.createElement('div'); div.className = "list-item";
                 div.innerHTML = `<div><strong>${song.title}</strong> - ${song.artist} <span style="color:var(--accent); font-size:0.75rem;">[${song.category}]</span></div>`;
-                const btn = document.createElement('button'); btn.innerHTML = '🗑️'; btn.className = "delete-btn";
-                btn.onclick = () => deleteSong(song._id); div.appendChild(btn); container.appendChild(div);
+                
+                const actions = document.createElement('div'); actions.className = 'action-btns';
+                
+                const editBtn = document.createElement('button'); editBtn.innerHTML = '✏️'; editBtn.className = "btn-warning"; editBtn.style.background = '#f59e0b';
+                editBtn.onclick = () => editSong(song);
+                
+                const delBtn = document.createElement('button'); delBtn.innerHTML = '🗑️'; delBtn.className = "btn-danger";
+                delBtn.onclick = () => deleteSong(song._id);
+                
+                actions.appendChild(editBtn); actions.appendChild(delBtn); div.appendChild(actions); container.appendChild(div);
             });
         }
     }
+
     async function deleteSong(id) {
-        if (!confirm("Supprimer ?")) return;
+        if (!confirm("Supprimer définitivement cette musique ?")) return;
         await fetch('/api/admin/delete-song', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ songId: id }) });
         loadSongs();
     }
