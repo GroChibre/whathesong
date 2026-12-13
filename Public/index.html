@@ -64,7 +64,6 @@
         .answer-zone { background: rgba(0,0,0,0.3); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; text-align: left; }
         .answer-zone input { margin-bottom: 12px; }
         
-        /* 👇 BOUTON INDICE ET AFFICHAGE 👇 */
         .hint-row { display: flex; gap: 10px; margin-bottom: 12px; }
         .hint-row input { margin: 0; flex: 1; }
         #hintBtn { width: auto; padding: 0 16px; background: #f59e0b; font-size: 0.9rem; white-space: nowrap; }
@@ -75,7 +74,6 @@
         .shake { animation: shake 0.5s; border-color: var(--danger) !important; }
         @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
         
-        /* 👇 TOAST POUR L'IA ROAST 👇 */
         #toastContainer { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; z-index: 2000; pointer-events: none; }
         .toast { background: linear-gradient(135deg, #1e1e3a, #0f0f1a); border: 1px solid #ec4899; border-radius: 12px; padding: 15px 20px; box-shadow: 0 10px 30px rgba(236, 72, 153, 0.3); color: white; display: flex; align-items: center; gap: 15px; animation: slideUpToast 0.5s cubic-bezier(0.16, 1, 0.3, 1), fadeOut 0.5s 4.5s forwards; max-width: 500px; }
         .toast-icon { font-size: 1.5rem; }
@@ -95,7 +93,6 @@
 </head>
 <body>
 <div class="container">
-    <!-- (Le reste du HTML pour le login est identique, je ne le remets pas pour la lisibilité) -->
     <div class="header">
         <h1>🎵 WhatheSong</h1>
         <a href="/admin.html" class="admin-link">⚙️</a>
@@ -168,13 +165,11 @@
                 </div>
                 
                 <div class="answer-zone" id="answerZone" style="display: none;">
-                    <!-- 👇 INDICE AFFICHAGE 👇 -->
                     <div id="hintDisplay"></div>
                     
                     <input type="text" id="guessTitle" placeholder="Titre de la chanson ?">
                     <div class="hint-row">
                         <input type="text" id="guessArtist" placeholder="Artiste / Groupe ?">
-                        <!-- 👇 BOUTON INDICE 👇 -->
                         <button id="hintBtn" title="Utiliser un indice coûte 5 points">💡 Indice (-5 pts)</button>
                     </div>
                     <button id="submitAnswerBtn">✅ Valider</button>
@@ -204,7 +199,6 @@
     </div>
 </div>
 
-<!-- 👇 CONTAINER POUR LES TOASTS IA 👇 -->
 <div id="toastContainer"></div>
 
 <div id="endGameScreen" class="hidden">
@@ -226,15 +220,14 @@
     let timerInterval = null;
     let audioCtx = null;
     let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
+    let hintTimeout = null; // 👈 Pour gérer le blocage du bouton
 
-    // Gestion volume (inchangé)
     $('volumeSlider').value = currentVolume;
     updateVolumeIcon(currentVolume);
     $('volumeSlider').addEventListener('input', (e) => { currentVolume = parseInt(e.target.value); localStorage.setItem('blindtest_volume', currentVolume); updateVolumeIcon(currentVolume); if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume); });
     $('volumeIcon').addEventListener('click', () => { if (currentVolume > 0) currentVolume = 0; else currentVolume = 100; $('volumeSlider').value = currentVolume; localStorage.setItem('blindtest_volume', currentVolume); updateVolumeIcon(currentVolume); if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume); });
     function updateVolumeIcon(vol) { if (vol === 0) $('volumeIcon').textContent = '🔇'; else if (vol < 50) $('volumeIcon').textContent = '🔉'; else $('volumeIcon').textContent = '🔊'; }
 
-    // Audio init & Sons (inchangé)
     function initAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); }
     function playSound(type) { if (!audioCtx) return; const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); if (type === 'success') { osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1); gain.gain.setValueAtTime(0.5, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3); osc.start(); osc.stop(audioCtx.currentTime + 0.3); } else if (type === 'fail') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.2); gain.gain.setValueAtTime(0.5, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3); osc.start(); osc.stop(audioCtx.currentTime + 0.3); } else if (type === 'tick') { osc.type = 'square'; osc.frequency.setValueAtTime(800, audioCtx.currentTime); gain.gain.setValueAtTime(0.1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05); osc.start(); osc.stop(audioCtx.currentTime + 0.05); } }
 
@@ -281,6 +274,7 @@
         if (!ytReady) { $('songStatus').textContent = 'Chargement du lecteur...'; setTimeout(() => socket.emit('startNewSong', currentRoomId), 1000); return; }
         
         clearInterval(timerInterval);
+        if(hintTimeout) clearTimeout(hintTimeout); // Reset timeout indice
         $('revealCard').classList.add('hidden'); 
         $('readyBtn').style.display = 'none';
         $('answerZone').style.display = 'block';
@@ -289,7 +283,6 @@
         $('guessTitle').disabled = false; $('guessArtist').disabled = false;
         $('submitAnswerBtn').disabled = false; $('submitAnswerBtn').textContent = '✅ Valider'; $('submitAnswerBtn').className = '';
         
-        // 👇 RESET INDICE 👇
         $('hintDisplay').style.display = 'none';
         $('hintDisplay').textContent = '';
         $('hintBtn').disabled = false;
@@ -310,12 +303,21 @@
         ytPlayer.setVolume(currentVolume);
     });
 
-    // 👇 GESTION DU BOUTON INDICE 👇
+    // 👇 GESTION DU BOUTON INDICE (avec sécurité) 👇
     $('hintBtn').onclick = () => {
-        initAudio(); // Pour autoriser l'audio
+        initAudio();
         $('hintBtn').disabled = true;
         $('hintBtn').textContent = '⏳...';
         socket.emit('askHint', currentRoomId);
+
+        // Si le serveur ne répond pas en 6 secondes, on débloque
+        hintTimeout = setTimeout(() => {
+            if ($('hintBtn').textContent === '⏳...') {
+                $('hintDisplay').style.display = 'block';
+                $('hintDisplay').innerHTML = `💡 <strong>Indice :</strong> Le serveur d'IA met trop de temps à répondre. Voici un indice de secours : C'est un tube !`;
+                $('hintBtn').textContent = 'Indice utilisé';
+            }
+        }, 6000);
     };
 
     socket.on('hintLoading', () => {
@@ -324,18 +326,17 @@
     });
 
     socket.on('hintReceived', ({ hint }) => {
+        if(hintTimeout) clearTimeout(hintTimeout);
         $('hintDisplay').style.display = 'block';
         $('hintDisplay').innerHTML = `💡 <strong>Indice de l'IA :</strong> ${hint}`;
         $('hintBtn').textContent = 'Indice utilisé';
     });
 
-    // 👇 GESTION DU ROAST IA 👇
     socket.on('aiRoast', ({ player, roast }) => {
         const toast = document.createElement('div');
         toast.className = 'toast';
         toast.innerHTML = `<div class="toast-icon">🤖</div><div class="toast-text"><strong>L'IA à ${player} :</strong><br>${roast}</div>`;
         $('toastContainer').appendChild(toast);
-        // On supprime le toast après 5 secondes
         setTimeout(() => toast.remove(), 5000);
     });
 
