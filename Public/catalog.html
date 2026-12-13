@@ -5,28 +5,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>📚 Catalogue - Blind Test</title>
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; background: #0f0f1a; color: #e5e5f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
-        .container { width: 100%; max-width: 900px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        :root { --bg: #0f0f1a; --card: #1a1a2e; --border: #2a2a4a; --accent: #6366f1; --text: #e5e5f0; --dim: #8888a0; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+        body { background: var(--bg); color: var(--text); margin: 0; padding: 40px 20px; display: flex; justify-content: center; min-height: 100vh; }
         
-        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #2a2a4a; padding-bottom: 15px; }
-        h1 { margin: 0; font-size: 1.5rem; color: #6366f1; }
+        .container { width: 100%; max-width: 1000px; background: var(--card); border-radius: 16px; padding: 30px; border: 1px solid var(--border); box-shadow: 0 15px 40px rgba(0,0,0,0.6); height: fit-content; }
         
-        .btn { text-decoration: none; background: #2a2a4a; color: white; padding: 10px 15px; border-radius: 8px; font-weight: 600; font-size: 0.9rem; transition: background 0.2s; border: none; cursor: pointer; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; border-bottom: 1px solid var(--border); padding-bottom: 20px; }
+        h1 { font-size: 1.5rem; color: var(--accent); }
+        
+        .btn { text-decoration: none; background: var(--border); color: white; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 0.9rem; transition: background 0.2s; }
         .btn:hover { background: #3a3a5a; }
 
         table { width: 100%; border-collapse: collapse; text-align: left; }
-        th { background: #0f0f1a; color: #8888a0; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 1px; padding: 12px; border-bottom: 2px solid #2a2a4a; }
-        td { padding: 12px; border-bottom: 1px solid #2a2a4a; vertical-align: middle; }
+        th { color: var(--dim); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 1px; padding: 15px; border-bottom: 2px solid var(--border); }
+        td { padding: 15px; border-bottom: 1px solid var(--border); vertical-align: middle; }
         tr:hover { background: rgba(99, 102, 241, 0.05); }
         
-        .cover-img { width: 80px; height: 45px; border-radius: 6px; object-fit: cover; box-shadow: 0 2px 5px rgba(0,0,0,0.5); }
-        .song-title { font-weight: 600; color: white; }
-        .song-artist { color: #a0a0b8; font-size: 0.9rem; }
-        .badge { background: #6366f1; color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; display: inline-block; }
+        .cover-img { width: 100px; height: 56px; border-radius: 8px; object-fit: cover; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .song-title { font-weight: 600; color: white; font-size: 1.05rem; }
+        .song-artist { color: var(--dim); font-size: 0.9rem; margin-top: 4px; }
+        .badge { background: var(--accent); color: white; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: bold; display: inline-block; }
         
         .hidden { display: none !important; }
-        #loading { text-align: center; color: #8888a0; margin-top: 20px; }
-        #errorMsg { text-align: center; color: #ef4444; margin-top: 20px; }
+        #loading { text-align: center; color: var(--dim); padding: 40px; }
+        #errorMsg { text-align: center; color: #ef4444; padding: 40px; }
     </style>
 </head>
 <body>
@@ -37,15 +40,14 @@
     </div>
 
     <div id="loading">Chargement des musiques...</div>
-    <div id="errorMsg" class="hidden">Session expirée. <a href="/admin.html" style="color: #6366f1;">Reconnecte-toi ici</a>.</div>
+    <div id="errorMsg" class="hidden">Session expirée. <a href="/admin.html" style="color: var(--accent);">Reconnecte-toi ici</a>.</div>
 
     <table id="songTable" class="hidden">
         <thead>
             <tr>
                 <th>Cover</th>
-                <th>Titre</th>
-                <th>Artiste</th>
-                <th>Playlist (Décennie)</th>
+                <th>Chanson</th>
+                <th>Playlist</th>
             </tr>
         </thead>
         <tbody id="songTableBody"></tbody>
@@ -53,7 +55,6 @@
 </div>
 
 <script>
-    // On récupère le token depuis l'URL (ex: catalog.html?token=abc123)
     const urlParams = new URLSearchParams(window.location.search);
     const token = urlParams.get('token') || localStorage.getItem('adminToken');
 
@@ -66,8 +67,7 @@
 
         try {
             const res = await fetch('/api/admin/list-songs', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': token }
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }
             });
 
             if (!res.ok) {
@@ -88,8 +88,10 @@
 
                 tr.innerHTML = `
                     <td><img src="${thumbnailUrl}" alt="Cover" class="cover-img"></td>
-                    <td class="song-title">${song.title}</td>
-                    <td class="song-artist">${song.artist}</td>
+                    <td>
+                        <div class="song-title">${song.title}</div>
+                        <div class="song-artist">${song.artist}</div>
+                    </td>
                     <td><span class="badge">Années ${song.decade}</span></td>
                 `;
                 tbody.appendChild(tr);
