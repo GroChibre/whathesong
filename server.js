@@ -20,7 +20,14 @@ mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS:
 .catch(err => console.error("❌ Erreur MongoDB:", err));
 
 // --- SCHÉMAS ---
-const SongSchema = new mongoose.Schema({ title: String, artist: String, category: String, youtubeId: String, startAt: { type: Number, default: 15 } });
+// 👇 MODIFICATION ICI : category devient un tableau de String [String]
+const SongSchema = new mongoose.Schema({ 
+    title: String, 
+    artist: String, 
+    category: [String], 
+    youtubeId: String, 
+    startAt: { type: Number, default: 15 } 
+});
 const Song = mongoose.model('Song', SongSchema);
 
 const CategorySchema = new mongoose.Schema({ name: String });
@@ -43,10 +50,10 @@ async function initDB() {
     if (await Category.countDocuments() === 0) await Category.create({ name: "Général" });
     if (await Song.countDocuments() === 0) {
         await Song.insertMany([
-            { title: 'Take On Me', artist: 'a-ha', category: 'Général', youtubeId: 'djV11Xbc914', startAt: 15 },
-            { title: '...Baby One More Time', artist: 'Britney Spears', category: 'Général', youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
-            { title: 'Seven Nation Army', artist: 'The White Stripes', category: 'Général', youtubeId: '0J2QdDbelmY', startAt: 10 },
-            { title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', category: 'Général', youtubeId: 'OPf0YbXqDm0', startAt: 25 }
+            { title: 'Take On Me', artist: 'a-ha', category: ['Général', '80s'], youtubeId: 'djV11Xbc914', startAt: 15 },
+            { title: '...Baby One More Time', artist: 'Britney Spears', category: ['Général', '90s'], youtubeId: 'C-u5WLJ9Yk4', startAt: 10 },
+            { title: 'Seven Nation Army', artist: 'The White Stripes', category: ['Général', '2000s'], youtubeId: '0J2QdDbelmY', startAt: 10 },
+            { title: 'Uptown Funk', artist: 'Mark Ronson ft. Bruno Mars', category: ['Général', '2010s'], youtubeId: 'OPf0YbXqDm0', startAt: 25 }
         ]);
     }
 }
@@ -89,7 +96,7 @@ app.post('/api/admin/add-category', authenticate, async (req, res) => {
 });
 
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
-    const { title, artist, category, youtubeUrl, startAt } = req.body;
+    const { title, artist, category, youtubeUrl, startAt } = req.body; // category est un tableau
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
     if (!match || match[2].length !== 11) return res.status(400).json({ error: 'Lien invalide' });
     try {
@@ -98,7 +105,6 @@ app.post('/api/admin/add-song', authenticate, async (req, res) => {
     } catch (e) { res.status(500).json({ error: 'Erreur' }); }
 });
 
-// 👇 NOUVELLE ROUTE : Modifier une chanson
 app.post('/api/admin/edit-song', authenticate, async (req, res) => {
     const { songId, title, artist, category, youtubeUrl, startAt } = req.body;
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
@@ -166,6 +172,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(roomId);
     if (!room) return;
     
+    // 👇 MODIFICATION ICI : On cherche si la catégorie de la room est incluse dans le tableau de catégories
     const allSongs = await Song.find({ category: room.category });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
     
@@ -180,7 +187,7 @@ io.on('connection', (socket) => {
     room.currentSong = song;
     room.playerProgress = {};
     room.readyPlayers.clear(); 
-    room.songStartTime = Date.now(); // 👈 On note l'heure de départ pour le bonus
+    room.songStartTime = Date.now();
 
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration });
   });
@@ -220,7 +227,6 @@ io.on('connection', (socket) => {
         progress.eliminated = true;
     }
 
-    // 👇 CALCUL DU BONUS DE RAPIDITÉ
     let speedBonus = 0;
     if (pointsGagnes > 0 && room.songStartTime) {
         const timeElapsed = (Date.now() - room.songStartTime) / 1000;
@@ -240,7 +246,6 @@ io.on('connection', (socket) => {
     socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total, eliminated: progress.eliminated, speedBonus });
   });
 
-  // 👇 LOGIQUE DU BOUTON "PRÊT"
   socket.on('playerReady', (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
@@ -248,7 +253,6 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('readyCount', room.readyPlayers.size);
 
     if (room.readyPlayers.size === room.players.size) {
-        // Tout le monde est prêt, on lance la suite !
         io.to(roomId).emit('allReady');
         room.readyPlayers.clear();
     }
