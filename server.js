@@ -77,6 +77,34 @@ app.post('/api/admin/login', async (req, res) => {
 });
 
 app.post('/api/admin/stats', authenticate, (req, res) => res.json({ rooms: rooms.size }));
+
+// 👇 NOUVELLES ROUTES POUR GÉRER LES ADMINS 👇
+app.post('/api/admin/list-admins', authenticate, isRoot, async (req, res) => {
+    const admins = await Admin.find({}, 'username role'); // On ne récupère pas le password
+    res.json(admins);
+});
+
+app.post('/api/admin/update-password', authenticate, isRoot, async (req, res) => {
+    const { targetUsername, newPassword } = req.body;
+    if (!targetUsername || !newPassword) return res.status(400).json({ error: 'Champs manquants.' });
+    
+    const targetAdmin = await Admin.findOne({ username: targetUsername });
+    if (!targetAdmin) return res.status(404).json({ error: 'Admin introuvable.' });
+
+    targetAdmin.password = bcrypt.hashSync(newPassword, 10);
+    await targetAdmin.save();
+    res.json({ success: true, message: `Mot de passe de ${targetUsername} modifié !` });
+});
+
+app.post('/api/admin/delete-admin', authenticate, isRoot, async (req, res) => {
+    const { targetUsername } = req.body;
+    if (targetUsername === 'root') return res.status(400).json({ error: 'Impossible de supprimer le compte Root.' });
+    
+    await Admin.findOneAndDelete({ username: targetUsername });
+    res.json({ success: true, message: `Admin ${targetUsername} supprimé.` });
+});
+// 👆 FIN DES NOUVELLES ROUTES 👆
+
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
     const { title, artist, decade, youtubeUrl } = req.body;
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
@@ -92,6 +120,7 @@ app.post('/api/admin/delete-song', authenticate, async (req, res) => {
     try { await Song.findByIdAndDelete(req.body.songId); res.json({ success: true }); } 
     catch (e) { res.status(500).json({ error: 'Erreur' }); }
 });
+
 app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => {
     if (await Admin.findOne({ username: req.body.newUsername })) return res.status(400).json({ error: 'Existe déjà.' });
     await Admin.create({ username: req.body.newUsername, password: bcrypt.hashSync(req.body.newPassword, 10), role: "admin" });
@@ -99,7 +128,7 @@ app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => {
 });
 app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(await Log.find().sort({ date: -1 }).limit(50)));
 
-// --- LOGIQUE DU JEU ---
+// --- LOGIQUE DU JEU (Inchangé) ---
 io.on('connection', (socket) => {
   socket.on('createRoom', ({ playerName, decade, duration }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -109,7 +138,6 @@ io.on('connection', (socket) => {
     socket.join(roomId);
     socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
-
   socket.on('joinRoom', ({ roomId, playerName }) => {
     if (!rooms.has(roomId)) return socket.emit('errorMsg', 'Salle introuvable.');
     const room = rooms.get(roomId);
@@ -118,68 +146,47 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
     socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
-
   socket.on('startNewSong', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
     const allSongs = await Song.find({ decade: room.decade });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
-    
-    // 👇 MODIFICATION ICI : On envoie la liste des joueurs à la fin
-    if (availableSongs.length === 0) {
-        return io.to(roomId).emit('gameOver', { 
-            message: `Toutes les chansons des années ${room.decade} ont été jouées !`,
-            players: getPlayersList(roomId)
-        });
-    }
-    
+    if (availableSongs.length === 0) return io.to(roomId).emit('gameOver', { message: `Toutes les chansons ont été jouées !`, players: getPlayersList(roomId) });
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
     room.playerProgress = {};
-
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration });
   });
-
   socket.on('submitAnswer', ({ roomId, titleGuess, artistGuess }) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
     const player = room.players.get(socket.id);
     if (!player) return;
-
     let progress = room.playerProgress[socket.id] || { title: false, artist: false, total: 0 };
     if (progress.total >= 30) return;
-
     const actualTitle = room.currentSong.title.toLowerCase().trim();
     const actualArtist = room.currentSong.artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
     const gTitle = titleGuess ? titleGuess.toLowerCase().trim() : "";
     const gArtist = artistGuess ? artistGuess.toLowerCase().trim() : "";
-
     const titleIsCorrect = gTitle.length > 1 && (gTitle === actualTitle || actualTitle.includes(gTitle));
     const artistIsCorrect = gArtist.length > 1 && (gArtist === actualArtist || actualArtist.includes(gArtist));
-
     let pointsGagnes = 0;
     if (titleIsCorrect && !progress.title) { progress.title = true; pointsGagnes += 10; }
     if (artistIsCorrect && !progress.artist) { progress.artist = true; pointsGagnes += 10; }
     if (progress.title && progress.artist && progress.total < 30 && pointsGagnes > 0) { pointsGagnes += 10; }
-
     if (pointsGagnes > 0) {
-        player.score += pointsGagnes;
-        progress.total += pointsGagnes;
-        room.playerProgress[socket.id] = progress;
+        player.score += pointsGagnes; progress.total += pointsGagnes; room.playerProgress[socket.id] = progress;
         io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
     }
-
     socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total });
   });
-
   socket.on('revealAnswer', (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
     io.to(roomId).emit('songRevealed', { song: room.currentSong, players: getPlayersList(roomId) });
     room.currentSong = null;
   });
-
   socket.on('disconnect', () => {
     for (const [roomId, room] of rooms.entries()) {
       if (room.players.has(socket.id)) {
