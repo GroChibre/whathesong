@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🔧 Admin - Blind Test</title>
     <style>
-        body { font-family: system-ui, sans-serif; background: #0f0f1a; color: #e5e5f0; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
-        .container { width: 100%; max-width: 500px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; }
+        body { font-family: system-ui, sans-serif; background: #0f0f1a; color: #e5e5f0; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; margin: 0; padding: 20px; padding-top: 50px; }
+        .container { width: 100%; max-width: 600px; background: #1a1a2e; border-radius: 16px; padding: 24px; border: 1px solid #2a2a4a; }
         h1 { text-align: center; color: #6366f1; margin-top: 0; font-size: 1.5rem; }
-        h3 { color: #6366f1; margin-bottom: 10px; border-bottom: 1px solid #2a2a4a; padding-bottom: 5px; }
+        h3 { color: #6366f1; margin-bottom: 10px; border-bottom: 1px solid #2a2a4a; padding-bottom: 5px; margin-top: 30px; }
         .hidden { display: none !important; }
         input, select, button { font-family: inherit; font-size: 1rem; width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #2a2a4a; box-sizing: border-box; margin-bottom: 10px; }
         input, select { background: #0f0f1a; color: #e5e5f0; }
@@ -18,12 +18,17 @@
         button.secondary:hover { background: #3a3a5a; }
         .stat-box { background: #0f0f1a; border: 1px solid #2a2a4a; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 20px; }
         .stat-number { font-size: 3rem; font-weight: bold; color: #10b981; margin-top: 10px; }
-        .msg { text-align: center; font-weight: bold; margin-top: 10px; height: 20px; font-size: 0.9rem; }
+        .msg { text-align: center; font-weight: bold; margin-top: 10px; min-height: 20px; font-size: 0.9rem; }
         .success { color: #10b981; }
         .error { color: #ef4444; }
         label { font-size: 0.85rem; color: #8888a0; margin-bottom: 4px; display: block; }
         .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         .badge { background: #ec4899; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; margin-left: 5px; }
+        
+        #songListContainer { background: #0f0f1a; border-radius: 8px; padding: 10px; max-height: 250px; overflow-y: auto; border: 1px solid #2a2a4a; margin-bottom: 20px; }
+        .song-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #2a2a4a; font-size: 0.85rem; }
+        .song-item:last-child { border-bottom: none; }
+        .delete-btn { background: none; border: none; cursor: pointer; font-size: 1.1rem; padding: 0; width: auto; margin: 0; color: #ef4444; }
     </style>
 </head>
 <body>
@@ -72,7 +77,12 @@
         <button onclick="addSong()">Ajouter la musique</button>
         <div id="formMsg" class="msg"></div>
 
-        <!-- Section visible UNIQUEMENT pour le compte Root -->
+        <h3>🎶 Musiques sauvegardées</h3>
+        <div id="songListContainer">
+            <!-- La liste va s'afficher ici -->
+        </div>
+
+        <!-- Section Root -->
         <div id="rootSection" class="hidden" style="margin-top: 30px; border-top: 1px solid #2a2a4a; padding-top: 20px;">
             <h3>Gérer les administrateurs (Root uniquement)</h3>
             <label>Nouvel identifiant</label>
@@ -91,9 +101,7 @@
     let username = localStorage.getItem('adminUsername');
 
     window.onload = () => {
-        if (token) {
-            showAdminScreen();
-        }
+        if (token) showAdminScreen();
     };
 
     async function login() {
@@ -111,9 +119,7 @@
             const data = await res.json();
             
             if (res.ok) {
-                token = data.token;
-                role = data.role;
-                username = data.username;
+                token = data.token; role = data.role; username = data.username;
                 localStorage.setItem('adminToken', token);
                 localStorage.setItem('adminRole', role);
                 localStorage.setItem('adminUsername', username);
@@ -121,13 +127,11 @@
             } else {
                 msg.textContent = data.error;
             }
-        } catch (e) { msg.textContent = "Erreur de connexion au serveur."; }
+        } catch (e) { msg.textContent = "Erreur de connexion."; }
     }
 
     function logout() {
-        localStorage.removeItem('adminToken');
-        localStorage.removeItem('adminRole');
-        localStorage.removeItem('adminUsername');
+        localStorage.clear();
         location.reload();
     }
 
@@ -144,6 +148,7 @@
 
         updateRoomCount();
         setInterval(updateRoomCount, 5000);
+        loadSongs();
     }
 
     async function updateRoomCount() {
@@ -154,7 +159,7 @@
         if (res.ok) {
             const data = await res.json();
             document.getElementById('roomCount').textContent = data.rooms;
-        } else if (res.status === 401) { logout(); } // Token expiré
+        } else if (res.status === 401) { logout(); }
     }
 
     async function addSong() {
@@ -179,7 +184,55 @@
             document.getElementById('songTitle').value = '';
             document.getElementById('songArtist').value = '';
             document.getElementById('songUrl').value = '';
+            loadSongs(); // Recharge la liste
         } else { msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; }
+    }
+
+    async function loadSongs() {
+        const res = await fetch('/api/admin/list-songs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': token }
+        });
+        if (res.ok) {
+            const songs = await res.json();
+            const container = document.getElementById('songListContainer');
+            container.innerHTML = '';
+            
+            if (songs.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #8888a0;">Aucune musique.</p>';
+                return;
+            }
+
+            songs.forEach(song => {
+                const div = document.createElement('div');
+                div.className = "song-item";
+                div.innerHTML = `
+                    <div>
+                        <strong>${song.title}</strong> - ${song.artist} 
+                        <span style="color: #6366f1; font-size: 0.75rem; margin-left: 5px;">[Années ${song.decade}]</span>
+                    </div>
+                `;
+                
+                // On permet la suppression pour toutes les musiques pour le moment
+                const btn = document.createElement('button');
+                btn.textContent = '🗑️';
+                btn.className = "delete-btn";
+                btn.onclick = () => deleteSong(song._id);
+                div.appendChild(btn);
+                
+                container.appendChild(div);
+            });
+        }
+    }
+
+    async function deleteSong(songId) {
+        if (!confirm("Supprimer cette musique ?")) return;
+        const res = await fetch('/api/admin/delete-song', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': token },
+            body: JSON.stringify({ songId })
+        });
+        if (res.ok) loadSongs();
     }
 
     async function createAdmin() {
