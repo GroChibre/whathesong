@@ -26,6 +26,7 @@
         
         .hidden { display: none !important; }
         #loading { text-align: center; color: #8888a0; margin-top: 20px; }
+        #errorMsg { text-align: center; color: #ef4444; margin-top: 20px; }
     </style>
 </head>
 <body>
@@ -35,7 +36,8 @@
         <a href="/admin.html" class="btn">⬅️ Retour Admin</a>
     </div>
 
-    <div id="loading">Vérification de la connexion...</div>
+    <div id="loading">Chargement des musiques...</div>
+    <div id="errorMsg" class="hidden">Session expirée. <a href="/admin.html" style="color: #6366f1;">Reconnecte-toi ici</a>.</div>
 
     <table id="songTable" class="hidden">
         <thead>
@@ -46,19 +48,19 @@
                 <th>Playlist (Décennie)</th>
             </tr>
         </thead>
-        <tbody id="songTableBody">
-            <!-- Les musiques s'afficheront ici -->
-        </tbody>
+        <tbody id="songTableBody"></tbody>
     </table>
 </div>
 
 <script>
-    const token = localStorage.getItem('adminToken');
+    // On récupère le token depuis l'URL (ex: catalog.html?token=abc123)
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token') || localStorage.getItem('adminToken');
 
     async function loadCatalog() {
-        // Si pas de token, on redirige direct vers l'admin
         if (!token) {
-            window.location.href = '/admin.html';
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('errorMsg').classList.remove('hidden');
             return;
         }
 
@@ -68,22 +70,16 @@
                 headers: { 'Content-Type': 'application/json', 'Authorization': token }
             });
 
-            // Si le serveur ne reconnaît pas le token (erreur 401), on nettoie et on redirige
-            if (res.status === 401) {
-                localStorage.removeItem('adminToken');
-                localStorage.removeItem('adminRole');
-                localStorage.removeItem('adminUsername');
-                window.location.href = '/admin.html';
+            if (!res.ok) {
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('errorMsg').classList.remove('hidden');
                 return;
             }
-
-            if (!res.ok) throw new Error("Erreur serveur");
 
             const songs = await res.json();
             const tbody = document.getElementById('songTableBody');
             tbody.innerHTML = '';
 
-            // Trier par décennie puis par titre
             songs.sort((a, b) => a.decade.localeCompare(b.decade) || a.title.localeCompare(b.title));
 
             songs.forEach(song => {
@@ -103,8 +99,8 @@
             document.getElementById('songTable').classList.remove('hidden');
 
         } catch (e) {
-            // En cas d'erreur réseau, on redirige aussi
-            window.location.href = '/admin.html';
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('errorMsg').classList.remove('hidden');
         }
     }
 
