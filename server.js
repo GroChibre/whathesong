@@ -7,7 +7,8 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.use(express.static(path.join(__dirname, 'public')));
+// 👇 C'EST ICI QUE LA MODIF A ÉTÉ FAITE (Public avec un P majuscule) 👇
+app.use(express.static(path.join(__dirname, 'Public')));
 
 // Base de données de chansons (tu peux en ajouter autant que tu veux)
 const SONGS = [
@@ -18,7 +19,6 @@ const SONGS = [
 ];
 
 // Stockage en mémoire des salles de jeu
-// Structure : { roomId: { players: Map(socketId -> {name, score}), currentSong, buzzedPlayerId, usedSongIds: Set } }
 const rooms = new Map();
 
 io.on('connection', (socket) => {
@@ -54,7 +54,7 @@ io.on('connection', (socket) => {
     console.log(`${playerName} a rejoint la salle ${roomId}`);
   });
 
-  // --- Lancer une nouvelle chanson (action de l'hôte ou de n'importe qui) ---
+  // --- Lancer une nouvelle chanson ---
   socket.on('startNewSong', (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
@@ -87,7 +87,7 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('playerBuzzed', player.name);
   });
 
-  // --- Un joueur valide sa réponse (ou l'hôte) ---
+  // --- Un joueur valide sa réponse ---
   socket.on('submitAnswer', ({ roomId, answer }) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
@@ -103,7 +103,7 @@ io.on('connection', (socket) => {
         correct: true,
         song: room.currentSong,
         playerName: buzzedPlayer.name,
-        players: getPlayersList(roomId), // Mettre à jour les scores
+        players: getPlayersList(roomId),
       });
     } else {
       // Mauvaise réponse
@@ -118,7 +118,7 @@ io.on('connection', (socket) => {
     room.buzzedPlayerId = null;
   });
 
-  // --- Révéler la réponse sans buzz (bouton "Passer") ---
+  // --- Révéler la réponse sans buzz ---
   socket.on('revealAnswer', (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
