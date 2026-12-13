@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>📚 Catalogue - Blind Test</title>
+    <title>📚 Catalogue - WhatheSong</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
     <style>
         :root { --bg: #0b0b13; --card: #1a1a2e; --border: #2a2a4a; --accent: #6366f1; --text: #f8fafc; --dim: #94a3b8; }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
@@ -47,7 +48,6 @@
             const tbody = document.getElementById('songTableBody'); tbody.innerHTML = '';
             songs.sort((a, b) => (a.category||'').localeCompare(b.category||'') || a.title.localeCompare(b.title)).forEach(song => {
                 const tr = document.createElement('tr');
-                // On utilise la cover YouTube par défaut pour le catalogue (plus rapide que l'API iTunes pour l'affichage en masse)
                 const thumbnailUrl = `https://img.youtube.com/vi/${song.youtubeId}/mqdefault.jpg`;
                 tr.innerHTML = `
                     <td><img src="${thumbnailUrl}" class="cover-img"></td>
