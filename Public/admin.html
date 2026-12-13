@@ -33,8 +33,7 @@
         .song-item:last-child { border-bottom: none; }
         .delete-btn { background: none; border: none; cursor: pointer; font-size: 1.1rem; padding: 0; width: auto; margin: 0; color: #ef4444; }
         
-        /* Bouton catalogue */
-        .catalog-link { text-decoration: none; background: #10b981; color: white; padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; transition: background 0.2s; }
+        .catalog-link { text-decoration: none; background: #10b981; color: white; padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; transition: background 0.2s; display: inline-block; }
         .catalog-link:hover { background: #059669; }
     </style>
 </head>
@@ -45,7 +44,6 @@
         <button id="logoutBtn" class="secondary hidden" style="width: auto; padding: 6px 12px; font-size: 0.8rem;" onclick="logout()">Déconnexion</button>
     </div>
 
-    <!-- Écran de login -->
     <div id="loginScreen">
         <label>Identifiant</label>
         <input type="text" id="adminUser" placeholder="Ex: root">
@@ -55,7 +53,6 @@
         <div id="loginMsg" class="msg error"></div>
     </div>
 
-    <!-- Écran admin -->
     <div id="adminScreen" class="hidden">
         <div style="font-size: 0.9rem; color: #8888a0; margin-bottom: 20px; text-align: center;">
             Connecté en tant que <strong id="currentUser" style="color: white;"></strong>
@@ -84,17 +81,14 @@
         <button onclick="addSong()">Ajouter la musique</button>
         <div id="formMsg" class="msg"></div>
 
-        <!-- Section Musiques avec le bouton Catalogue -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 30px;">
             <h3 style="margin: 0; border: none; padding: 0;">🎶 Musiques sauvegardées</h3>
-            <a href="/catalog.html" class="catalog-link">📚 Voir le catalogue</a>
+            <!-- Le lien sera mis à jour dynamiquement par Javascript -->
+            <a href="/catalog.html" id="catalogLink" class="catalog-link">📚 Voir le catalogue</a>
         </div>
         
-        <div id="songListContainer" style="margin-top: 10px;">
-            <!-- La liste va s'afficher ici -->
-        </div>
+        <div id="songListContainer" style="margin-top: 10px;"></div>
 
-        <!-- Section Root -->
         <div id="rootSection" class="hidden" style="margin-top: 30px; border-top: 1px solid #2a2a4a; padding-top: 20px;">
             <h3>Gérer les administrateurs (Root uniquement)</h3>
             <label>Nouvel identifiant</label>
@@ -152,6 +146,9 @@
         document.getElementById('adminScreen').classList.remove('hidden');
         document.getElementById('logoutBtn').classList.remove('hidden');
         document.getElementById('currentUser').textContent = username;
+
+        // 👇 LA LIGNE MAGIQUE : On met le token dans l'URL du bouton catalogue
+        document.getElementById('catalogLink').href = `/catalog.html?token=${token}`;
         
         if (role === 'root') {
             document.getElementById('roleBadge').classList.remove('hidden');
@@ -196,7 +193,7 @@
             document.getElementById('songTitle').value = '';
             document.getElementById('songArtist').value = '';
             document.getElementById('songUrl').value = '';
-            loadSongs(); // Recharge la liste
+            loadSongs();
         } else { msgDiv.textContent = "❌ " + data.error; msgDiv.className = "msg error"; }
     }
 
@@ -224,14 +221,11 @@
                         <span style="color: #6366f1; font-size: 0.75rem; margin-left: 5px;">[Années ${song.decade}]</span>
                     </div>
                 `;
-                
-                // On permet la suppression pour toutes les musiques
                 const btn = document.createElement('button');
                 btn.textContent = '🗑️';
                 btn.className = "delete-btn";
                 btn.onclick = () => deleteSong(song._id);
                 div.appendChild(btn);
-                
                 container.appendChild(div);
             });
         }
