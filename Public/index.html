@@ -10,7 +10,7 @@
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
         body { background-color: var(--bg); background-image: radial-gradient(circle at 15% 50%, rgba(99, 102, 241, 0.15) 0%, transparent 50%), radial-gradient(circle at 85% 30%, rgba(236, 72, 153, 0.15) 0%, transparent 50%); color: var(--text); display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
         
-        .container { width: 100%; max-width: 1050px; background: var(--card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 24px; padding: 32px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); position: relative; overflow: hidden; }
+        .container { width: 100%; max-width: 1050px; background: var(--card); backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 24px; padding: 32px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); position: relative; overflow: hidden; min-height: 500px; }
         .hidden { display: none !important; }
 
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
@@ -55,10 +55,17 @@
         .shake { animation: shake 0.5s; border-color: var(--danger) !important; }
         @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
         
-        #endGameScreen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(11, 11, 19, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; text-align: center; }
-        .trophy { font-size: 6rem; animation: bounce 1s infinite alternate; }
+        /* 👇 CORRECTION DE L'ÉCRAN DE FIN : Il prend tout l'écran (fixed) 👇 */
+        #endGameScreen { 
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; 
+            background: rgba(11, 11, 19, 0.95); backdrop-filter: blur(10px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            z-index: 1000; text-align: center; padding: 20px;
+        }
+        .trophy { font-size: 6rem; animation: bounce 1s infinite alternate; margin-bottom: 20px; filter: drop-shadow(0 0 30px rgba(245, 158, 11, 0.6)); }
         @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
-        .confetti { position: absolute; width: 10px; height: 10px; opacity: 0; animation: fall 3s linear infinite; }
+        
+        .confetti { position: fixed; width: 10px; height: 10px; opacity: 0; animation: fall 3s linear infinite; z-index: 1001; }
         @keyframes fall { 0% { transform: translateY(-100px) rotate(0deg); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg); opacity: 0; } }
 
         @media (max-width: 800px) { .game-layout { flex-direction: column; } .sidebar { width: 100%; } }
@@ -134,7 +141,6 @@
                     <button id="submitAnswerBtn">✅ Valider</button>
                 </div>
                 
-                <!-- 👇 BOUTONS DE CONTRÔLE (Lancer / Révéler) 👇 -->
                 <div style="display: flex; gap: 10px; margin-top: 10px;">
                     <button id="nextSongBtn" style="flex: 2;">▶ Lancer la chanson</button>
                     <button id="revealBtn" class="secondary hidden" style="flex: 1;">⏭️ Passer / Révéler</button>
@@ -158,12 +164,14 @@
         </div>
     </div>
 
-    <div id="endGameScreen" class="hidden">
-        <div class="trophy">🏆</div>
-        <h1 style="font-size: 2.5rem; margin-bottom: 10px;" id="winnerText"></h1>
-        <p style="font-size: 1.2rem; color: var(--dim); margin-bottom: 30px;" id="winnerScore"></p>
-        <button id="playAgainBtn" style="max-width: 300px; background: linear-gradient(135deg, #ec4899, #8b5cf6);">🔄 Rejouer</button>
-    </div>
+    <!-- 👇 L'ÉCRAN DE FIN EST MAINTENANT EN DEHORS DU CONTAINER 👇 -->
+</div>
+
+<div id="endGameScreen" class="hidden">
+    <div class="trophy">🏆</div>
+    <h1 style="font-size: 3rem; margin-bottom: 10px; color: white;" id="winnerText"></h1>
+    <p style="font-size: 1.5rem; color: var(--dim); margin-bottom: 40px;" id="winnerScore"></p>
+    <button id="playAgainBtn" style="max-width: 300px; background: linear-gradient(135deg, #ec4899, #8b5cf6); padding: 18px; font-size: 1.2rem;">🔄 Rejouer</button>
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
@@ -306,7 +314,6 @@
         $('guessTitle').disabled = false; $('guessArtist').disabled = false;
         $('submitAnswerBtn').disabled = false; $('submitAnswerBtn').textContent = '✅ Valider'; $('submitAnswerBtn').className = '';
         
-        // 👇 ON AFFICHE LE BOUTON RÉVÉLER 👇
         $('revealBtn').classList.remove('hidden'); 
 
         $('timerWrapper').classList.remove('hidden');
@@ -366,7 +373,6 @@
         clearInterval(timerInterval); if (ytPlayer) ytPlayer.pauseVideo();
         $('answerZone').style.display = 'none'; 
         $('timerWrapper').classList.add('hidden');
-        // 👇 ON CACHE LE BOUTON RÉVÉLER QUAND LA RÉPONSE EST AFFICHÉE 👇
         $('revealBtn').classList.add('hidden'); 
         
         $('revealCard').classList.remove('hidden');
@@ -383,9 +389,10 @@
     });
 
     socket.on('gameOver', ({ message, players }) => {
-        $('gameScreen').classList.add('hidden'); $('endGameScreen').classList.remove('hidden');
-        document.querySelectorAll('.confetti').forEach(e => e.remove());
+        $('gameScreen').classList.add('hidden'); 
+        $('endGameScreen').classList.remove('hidden');
         
+        document.querySelectorAll('.confetti').forEach(e => e.remove());
         for (let i = 0; i < 50; i++) {
             let c = document.createElement('div'); c.className = 'confetti';
             c.style.left = Math.random() * 100 + 'vw'; c.style.animationDuration = (Math.random() * 2 + 2) + 's';
@@ -403,10 +410,9 @@
         if(!ytReady) return $('songStatus').textContent = 'Lecteur en cours de chargement...';
         socket.emit('startNewSong', currentRoomId); 
         $('revealCard').classList.add('hidden'); 
-        $('revealBtn').classList.add('hidden'); // On cache en attendant la prochaine musique
+        $('revealBtn').classList.add('hidden');
     };
 
-    // 👇 LE BOUTON POUR PASSER / RÉVÉLER 👇
     $('revealBtn').onclick = () => {
         clearInterval(timerInterval);
         if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
