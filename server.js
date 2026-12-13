@@ -103,12 +103,11 @@ app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(a
 io.on('connection', (socket) => {
   socket.on('createRoom', ({ playerName, decade, duration }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-    // 👇 On enregistre la durée choisie (par défaut 20s si erreur)
     rooms.set(roomId, { players: new Map(), currentSong: null, usedSongIds: new Set(), decade, duration: duration || 20, playerProgress: {} });
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
-    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), decade: room.decade, duration: room.duration });
+    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
 
   socket.on('joinRoom', ({ roomId, playerName }) => {
@@ -117,7 +116,7 @@ io.on('connection', (socket) => {
     room.players.set(socket.id, { name: playerName, score: 0 });
     socket.join(roomId);
     io.to(roomId).emit('playerListUpdated', getPlayersList(roomId));
-    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade, duration: room.duration });
+    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), decade: room.decade });
   });
 
   socket.on('startNewSong', async (roomId) => {
@@ -125,18 +124,21 @@ io.on('connection', (socket) => {
     if (!room) return;
     const allSongs = await Song.find({ decade: room.decade });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
-    if (availableSongs.length === 0) return io.to(roomId).emit('gameOver', `Plus de chansons !`);
+    
+    // 👇 MODIFICATION ICI : On envoie la liste des joueurs à la fin
+    if (availableSongs.length === 0) {
+        return io.to(roomId).emit('gameOver', { 
+            message: `Toutes les chansons des années ${room.decade} ont été jouées !`,
+            players: getPlayersList(roomId)
+        });
+    }
     
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
     room.playerProgress = {};
 
-    io.to(roomId).emit('newSong', { 
-        youtubeId: song.youtubeId, 
-        startAt: song.startAt, 
-        duration: room.duration // 👈 On envoie la durée choisie
-    });
+    io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration });
   });
 
   socket.on('submitAnswer', ({ roomId, titleGuess, artistGuess }) => {
@@ -174,7 +176,6 @@ io.on('connection', (socket) => {
   socket.on('revealAnswer', (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
-    // 👇 On renvoie l'ID YouTube en plus pour afficher la cover
     io.to(roomId).emit('songRevealed', { song: room.currentSong, players: getPlayersList(roomId) });
     room.currentSong = null;
   });
