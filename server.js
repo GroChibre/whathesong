@@ -21,7 +21,10 @@ function rateLimit(key, max, windowMs) {
     b.count++;
     return b.count <= max;
 }
-setInterval(() => { const now = Date.now(); for (const [k, b] of rateBuckets.entries()) if (now - b.start > 120000) rateBuckets.delete(k); }, 60000);
+setInterval(() => {
+    const now = Date.now();
+    for (const [k, b] of rateBuckets.entries()) if (now - b.start > 120000) rateBuckets.delete(k);
+}, 60000);
 
 // --- FALLBACKS IA ---
 const FALLBACK_ROASTS = ["Franchement, il fallait le faire exprès ! 🤦‍♂️","Même mon grand-père aurait trouvé mieux ! 👴","C'était pas ça du tout, mais on apprécie l'effort ! 😂","Tu as confondu avec une autre chanson là, non ? 🤔","Aïe... ça pique un peu les oreilles ! 🙉","Le vrai titre était plus simple que ça... 😅","On dirait que tu as tapé au hasard ! 🎲"];
@@ -52,7 +55,7 @@ async function generateHint(t, a) {
     return await callGemini(p) || FALLBACK_HINTS[Math.floor(Math.random() * FALLBACK_HINTS.length)];
 }
 
-// --- MONGO ---
+// --- MONGO (avec .then, pas de await isolé) ---
 mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS: 30000 })
 .then(() => console.log("✅ WhatheSong connecté à MongoDB"))
 .catch(err => console.error("❌ MongoDB:", err));
@@ -66,19 +69,11 @@ const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true
 const Admin = mongoose.model('Admin', AdminSchema);
 const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: '30d' } });
 const Session = mongoose.model('Session', SessionSchema);
-
-// 👇 NOUVEAU : on stocke lat / lng / city dans les logs
 const LogSchema = new mongoose.Schema({ 
-    username: String, 
-    ip: String, 
-    country: String, 
-    city: String,
-    lat: Number,
-    lng: Number,
+    username: String, ip: String, country: String, city: String, lat: Number, lng: Number,
     date: { type: Date, default: Date.now } 
 });
 const Log = mongoose.model('Log', LogSchema);
-
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
 const History = mongoose.model('History', HistorySchema);
 const AuditLogSchema = new mongoose.Schema({ username: String, action: String, details: String, date: { type: Date, default: Date.now } });
@@ -88,12 +83,15 @@ const SongStat = mongoose.model('SongStat', SongStatSchema);
 const SettingsSchema = new mongoose.Schema({ key: { type: String, unique: true }, value: mongoose.Schema.Types.Mixed });
 const Settings = mongoose.model('Settings', SettingsSchema);
 
+// initDB est async, appelée par un callback (pas d'await isolé)
 async function initDB() {
-    if (await Admin.countDocuments() === 0) await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
-    if (await Category.countDocuments() === 0) await Category.create({ name: "Général" });
-    if (await Song.countDocuments() === 0) await Song.insertMany([{ title: 'Take On Me', artist: 'a-ha', category: ['Général'], youtubeId: 'djV11Xbc914', startAt: 15 }]);
+    try {
+        if (await Admin.countDocuments() === 0) await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
+        if (await Category.countDocuments() === 0) await Category.create({ name: "Général" });
+        if (await Song.countDocuments() === 0) await Song.insertMany([{ title: 'Take On Me', artist: 'a-ha', category: ['Général'], youtubeId: 'djV11Xbc914', startAt: 15 }]);
+    } catch (e) { console.error("initDB error:", e); }
 }
-mongoose.connection.once('open', initDB);
+mongoose.connection.once('open', () => { initDB(); });
 
 const rooms = new Map();
 
@@ -111,6 +109,7 @@ async function authenticate(req, res, next) {
 }
 function isRoot(req, res, next) { if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' }); next(); }
 
+// Rate-limit login
 app.use('/api/admin/login', (req, res, next) => {
     const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
     if (!rateLimit('login:' + ip, 10, 60000)) return res.status(429).json({ error: 'Trop de tentatives. Réessaie dans 1 minute.' });
@@ -118,29 +117,40 @@ app.use('/api/admin/login', (req, res, next) => {
 });
 
 // --- ROUTES AUTH ---
+app.post('/api/admin/login', async (req, res) => {
+    const { username, password } = req.body;
+    const user = await Admin.findOne({ username });
+    if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: 'Identifiants incorrects.' });
+    let ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    if (ip && ip.includes(',')) ip = ip.split(',')[0].trim();
     let country = 'Inconnu', city = '', lat = null, lng = null;
-    try { 
-        if (ip && ip !== '::1' && ip !== '127.0.0.1') { 
-            const r = await fetch(`https://ipapi.co/${ip}/json/`); 
-            const d = await r.json(); 
+    try {
+        if (ip && ip !== '::1' && ip !== '127.0.0.1') {
+            const r = await fetch(`https://ipapi.co/${ip}/json/`);
+            const d = await r.json();
             if (!d.error) {
-                country = d.country_name || 'Inconnu'; 
+                country = d.country_name || 'Inconnu';
                 city = d.city || '';
                 lat = typeof d.latitude === 'number' ? d.latitude : null;
                 lng = typeof d.longitude === 'number' ? d.longitude : null;
             } else {
-                // Fallback ip-api.com
-                const r2 = await fetch(`http://ip-api.com/json/${ip}`);
+                const r2 = await fetch(`https://ipwho.is/${ip}`);
                 const d2 = await r2.json();
-                if (d2.status === 'success') {
+                if (d2.success) {
                     country = d2.country || 'Inconnu';
                     city = d2.city || '';
-                    lat = d2.lat;
-                    lng = d2.lon;
+                    lat = d2.latitude;
+                    lng = d2.longitude;
                 }
             }
-        } 
+        }
     } catch (e) {}
+    await Log.create({ username: user.username, ip, country, city, lat, lng });
+    const token = crypto.randomBytes(16).toString('hex');
+    await Session.create({ token, username: user.username, role: user.role });
+    await audit(user.username, 'LOGIN', `IP: ${ip} (${country}${city ? ' - ' + city : ''})`);
+    res.json({ token, role: user.role, username: user.username });
+});
 
 app.post('/api/admin/change-my-password', authenticate, async (req, res) => {
     const { currentPassword, newPassword } = req.body;
@@ -184,7 +194,6 @@ app.post('/api/admin/stats', authenticate, async (req, res) => {
     } catch (e) { res.status(500).json({ error: 'Erreur stats' }); }
 });
 
-// 👇 NOUVELLE ROUTE : LOGS GÉOLOCALISÉS GROUPÉS PAR IP
 app.post('/api/admin/logs-geo', authenticate, async (req, res) => {
     try {
         const logs = await Log.find({ lat: { $ne: null }, lng: { $ne: null } }).sort({ date: -1 });
@@ -516,4 +525,6 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
-mongoose.connection.on('connected', () => { server.listen(PORT, '0.0.0.0', () => console.log(`WhatheSong en écoute sur le port ${PORT}`)); });
+mongoose.connection.on('connected', () => {
+    server.listen(PORT, '0.0.0.0', () => console.log(`WhatheSong en écoute sur le port ${PORT}`));
+});
