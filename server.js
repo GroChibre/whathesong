@@ -68,8 +68,16 @@ const CategorySchema = new mongoose.Schema({ name: String });
 const Category = mongoose.model('Category', CategorySchema);
 const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true }, password: String, role: { type: String, default: 'admin' } });
 const Admin = mongoose.model('Admin', AdminSchema);
-const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: 86400 } });
+
+// 👇 SESSION PROLONGÉE À 30 JOURS
+const SessionSchema = new mongoose.Schema({ 
+    token: String, 
+    username: String, 
+    role: String, 
+    createdAt: { type: Date, default: Date.now, expires: '30d' } 
+});
 const Session = mongoose.model('Session', SessionSchema);
+
 const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, date: { type: Date, default: Date.now } });
 const Log = mongoose.model('Log', LogSchema);
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
@@ -89,7 +97,7 @@ async function authenticate(req, res, next) {
     const token = req.headers['authorization'];
     if (!token) return res.status(401).json({ error: 'Non autorisé.' });
     const session = await Session.findOne({ token });
-    if (!session) return res.status(401).json({ error: 'Session expirée.' });
+    if (!session) return res.status(401).json({ error: 'Session expirée. Reconnecte-toi.' });
     req.user = session; next();
 }
 function isRoot(req, res, next) { if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' }); next(); }
@@ -158,30 +166,12 @@ app.post('/api/admin/delete-admin', authenticate, isRoot, async (req, res) => { 
 app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(await Log.find().sort({ date: -1 }).limit(50)));
 app.post('/api/admin/history', authenticate, isRoot, async (req, res) => res.json(await History.find().sort({ date: -1 }).limit(50)));
 
-
 // --- LOGIQUE DU JEU ---
 io.on('connection', (socket) => {
-  
-  // 👇 MISE À JOUR : On reçoit un tableau de catégories et un nombre max de musiques
   socket.on('createRoom', ({ playerName, avatar, categories, duration, mode, maxSongs }) => {
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
-    
-    // Si maxSongs est 0 ou non défini, on met une très grande limite (infini)
     const songLimit = (maxSongs && maxSongs > 0) ? maxSongs : 9999;
-
-    rooms.set(roomId, { 
-        players: new Map(), 
-        currentSong: null, 
-        usedSongIds: new Set(), 
-        categories: categories || ['Général'], 
-        duration: duration || 20, 
-        mode: mode || 'normal', 
-        maxSongs: songLimit,
-        playedCount: 0, // Compteur de chansons jouées
-        playerProgress: {}, 
-        readyPlayers: new Set() 
-    });
-    
+    rooms.set(roomId, { players: new Map(), currentSong: null, usedSongIds: new Set(), categories: categories || ['Général'], duration: duration || 20, mode: mode || 'normal', maxSongs: songLimit, playedCount: 0, playerProgress: {}, readyPlayers: new Set() });
     const room = rooms.get(roomId);
     room.players.set(socket.id, { name: playerName, avatar, score: 0 });
     socket.join(roomId);
@@ -208,14 +198,12 @@ io.on('connection', (socket) => {
     const room = rooms.get(roomId);
     if (!room) return;
 
-    // 👇 VÉRIFICATION DU NOMBRE MAX DE MUSIQUES 👇
     if (room.playedCount >= room.maxSongs) {
         const finalScores = getPlayersList(roomId);
         await History.create({ category: room.categories.join(' + '), winner: finalScores[0]?.name || 'Personne', scores: finalScores });
         return io.to(roomId).emit('gameOver', { message: `Partie terminée ! Vous avez joué les ${room.maxSongs} musiques.`, players: finalScores });
     }
 
-    // 👇 RECHERCHE DANS LES CATÉGORIES SÉLECTIONNÉES 👇
     const allSongs = await Song.find({ category: { $in: room.categories } });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
     
@@ -231,16 +219,9 @@ io.on('connection', (socket) => {
     room.playerProgress = {};
     room.readyPlayers.clear(); 
     room.songStartTime = Date.now();
-    room.playedCount++; // 👈 On incrémente le compteur
+    room.playedCount++;
 
-    // On envoie aussi le compteur au client pour qu'il l'affiche
-    io.to(roomId).emit('newSong', { 
-        youtubeId: song.youtubeId, 
-        startAt: song.startAt, 
-        duration: room.duration,
-        currentCount: room.playedCount,
-        maxSongs: room.maxSongs
-    });
+    io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration, currentCount: room.playedCount, maxSongs: room.maxSongs });
   });
 
   socket.on('submitAnswer', async ({ roomId, titleGuess, artistGuess, isDouble }) => {
