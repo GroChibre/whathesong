@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>📊 Supervision - WhatheSong</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
-    <!-- 👇 Leaflet (carte du monde) 👇 -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
@@ -51,23 +50,6 @@
         .alert.warn { background: rgba(245,158,11,0.15); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
         .alert.info { background: rgba(37,99,235,0.15); color: var(--blue); border: 1px solid rgba(37,99,235,0.3); }
 
-        /* 👇 CARTE DU MONDE 👇 */
-        .map-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 16px; }
-        .map-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-        .map-legend { display: flex; gap: 16px; font-size: 0.75rem; color: var(--text-dim); font-weight: 500; }
-        .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-        #worldMap { width: 100%; height: 440px; border-radius: 6px; border: 1px solid var(--border-card); z-index: 1; }
-        .map-info { font-size: 0.8rem; color: var(--text-dim); margin-top: 10px; text-align: right; }
-        /* Style des marqueurs personnalisés */
-        .custom-marker { background: transparent; border: none; }
-        .marker-pin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; font-size: 0.65rem; font-weight: 800; }
-        .leaflet-popup-content-wrapper { border-radius: 8px; }
-        .leaflet-popup-content { font-family: system-ui, sans-serif; font-size: 0.85rem; }
-        .leaflet-popup-content b { color: #2563eb; }
-        body.dark .leaflet-tile { filter: brightness(0.7) invert(1) hue-rotate(180deg) contrast(0.9) saturate(0.7); }
-        body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip { background: #1a1a2e; color: #f8fafc; }
-        body.dark .leaflet-popup-content b { color: #93c5fd; }
-
         .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
         .card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
         .card h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 12px; }
@@ -101,7 +83,23 @@
         .cov-bar-bg { background: var(--border-card); height: 10px; border-radius: 2px; width: 100%; overflow: hidden; }
         .cov-bar-fill { background: var(--blue); height: 100%; transition: width 0.4s; }
 
-        .tabs { display: flex; background: var(--bg-card); padding: 0 10px; border: 1px solid var(--border-card); border-radius: 6px; margin-top: 20px; overflow-x: auto; }
+        /* CARTE DU MONDE (placée entre les stats et les onglets) */
+        .map-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 20px; }
+        .map-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .map-legend { display: flex; gap: 16px; font-size: 0.75rem; color: var(--text-dim); font-weight: 500; }
+        .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+        #worldMap { width: 100%; height: 420px; border-radius: 6px; border: 1px solid var(--border-card); z-index: 1; }
+        .map-info { font-size: 0.8rem; color: var(--text-dim); margin-top: 10px; text-align: right; }
+        .custom-marker { background: transparent; border: none; }
+        .marker-pin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; font-size: 0.65rem; font-weight: 800; }
+        .leaflet-popup-content-wrapper { border-radius: 8px; }
+        .leaflet-popup-content { font-family: system-ui, sans-serif; font-size: 0.85rem; }
+        .leaflet-popup-content b { color: #2563eb; }
+        body.dark .leaflet-tile { filter: brightness(0.7) invert(1) hue-rotate(180deg) contrast(0.9) saturate(0.7); }
+        body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip { background: #1a1a2e; color: #f8fafc; }
+        body.dark .leaflet-popup-content b { color: #93c5fd; }
+
+        .tabs { display: flex; background: var(--bg-card); padding: 0 10px; border: 1px solid var(--border-card); border-radius: 6px; margin-top: 10px; overflow-x: auto; }
         .tab-btn { padding: 12px 16px; background: none; border: none; color: var(--text-dim); font-weight: 600; font-size: 0.85rem; cursor: pointer; border-bottom: 3px solid transparent; margin: 0; width: auto; border-radius: 0; white-space: nowrap; }
         .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); background: transparent; }
         .tab-content { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 20px; margin-top: 10px; display: none; }
@@ -164,20 +162,7 @@
 
         <div id="alertsContainer" class="alerts-container"></div>
 
-        <!-- 👇 CARTE DU MONDE DES CONNEXIONS ADMIN 👇 -->
-        <div class="map-card">
-            <h3>
-                <span>🌍 Carte des connexions Admin</span>
-                <span class="map-legend">
-                    <span><span class="legend-dot" style="background:#ec4899;"></span>Root</span>
-                    <span><span class="legend-dot" style="background:#2563eb;"></span>Admin</span>
-                    <span><span class="legend-dot" style="background:#22c55e;"></span>Actif &lt; 24h</span>
-                </span>
-            </h3>
-            <div id="worldMap"></div>
-            <div class="map-info" id="mapInfo">Chargement des positions...</div>
-        </div>
-
+        <!-- STATS 1 -->
         <div class="grid-3">
             <div class="card">
                 <h3>Musiques liées aux Thèmes</h3>
@@ -234,6 +219,7 @@
             </div>
         </div>
 
+        <!-- STATS 2 -->
         <div class="grid-3">
             <div class="card">
                 <h3>État Serveur</h3>
@@ -274,6 +260,20 @@
             </div>
         </div>
 
+        <!-- CARTE DU MONDE ICI (entre stats et menu) -->
+        <div class="map-card">
+            <h3>
+                <span>🌍 Carte des connexions Admin</span>
+                <span class="map-legend">
+                    <span><span class="legend-dot" style="background:#ec4899;"></span>Root</span>
+                    <span><span class="legend-dot" style="background:#2563eb;"></span>Admin</span>
+                    <span><span class="legend-dot" style="background:#22c55e;"></span>Actif &lt; 24h</span>
+                </span>
+            </h3>
+            <div id="worldMap"></div>
+            <div class="map-info" id="mapInfo">Chargement des positions...</div>
+        </div>
+
         <div class="tabs">
             <button class="tab-btn active" onclick="switchTab('manage')">🎶 Gérer</button>
             <button class="tab-btn" onclick="switchTab('add')">➕ Ajouter</button>
@@ -287,7 +287,6 @@
             <button class="tab-btn hidden" id="tabBtnSystem" onclick="switchTab('system')">⚙️ Système</button>
         </div>
 
-        <!-- MANAGE -->
         <div id="tab-manage" class="tab-content active">
             <div class="toolbar">
                 <input type="text" id="searchInput" placeholder="🔍 Rechercher titre ou artiste..." oninput="renderSongs()">
@@ -306,7 +305,6 @@
             <div id="songListContainer" class="list-box"></div>
         </div>
 
-        <!-- ADD -->
         <div id="tab-add" class="tab-content">
             <h3 id="formTitle" style="margin-bottom: 15px;">Ajouter une musique</h3>
             <label>Lien YouTube</label>
@@ -337,7 +335,6 @@
             <div id="formMsg" class="msg"></div>
         </div>
 
-        <!-- CAT -->
         <div id="tab-cat" class="tab-content">
             <label>Nouvelle catégorie</label>
             <div style="display:flex; gap:8px;">
@@ -348,19 +345,16 @@
             <div id="catListContainer" class="list-box" style="margin-top:15px;"></div>
         </div>
 
-        <!-- ROOMS -->
         <div id="tab-rooms" class="tab-content">
             <h3 style="margin-bottom:12px;">Salles en cours</h3>
             <div id="roomsContainer" class="list-box"></div>
         </div>
 
-        <!-- STATS JEU -->
         <div id="tab-stats" class="tab-content">
             <h3 style="margin-bottom:12px;">🏆 Top musiques jouées</h3>
             <table class="data-table"><thead><tr><th>Titre</th><th>Artiste</th><th>Jouées</th><th>Résolues</th><th>Taux</th></tr></thead><tbody id="songStatsBody"></tbody></table>
         </div>
 
-        <!-- IMPORT/EXPORT -->
         <div id="tab-import" class="tab-content">
             <h3 style="margin-bottom:12px;">📤 Exporter</h3>
             <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Sauvegarde complète (musiques + catégories) en JSON.</p>
@@ -372,12 +366,10 @@
             <div id="importMsg" class="msg"></div>
         </div>
 
-        <!-- HIST -->
         <div id="tab-hist" class="tab-content">
             <table class="data-table"><thead><tr><th>Date</th><th>Catégorie</th><th>Gagnant</th><th>Score</th></tr></thead><tbody id="histTableBody"></tbody></table>
         </div>
 
-        <!-- LOGS & AUDIT -->
         <div id="tab-logs" class="tab-content">
             <h3 style="margin-bottom:10px;">🛡️ Connexions Admin</h3>
             <table class="data-table" style="margin-bottom:25px;"><thead><tr><th>Date</th><th>Admin</th><th>IP</th><th>Pays</th><th>Ville</th></tr></thead><tbody id="logsTableBody"></tbody></table>
@@ -385,7 +377,6 @@
             <table class="data-table"><thead><tr><th>Date</th><th>Admin</th><th>Action</th><th>Détails</th></tr></thead><tbody id="auditTableBody"></tbody></table>
         </div>
 
-        <!-- ADMINS -->
         <div id="tab-admins" class="tab-content">
             <table class="data-table"><thead><tr><th>Identifiant</th><th>Rôle</th><th>Actions</th></tr></thead><tbody id="adminsTableBody"></tbody></table>
             <div style="margin-top:20px; border-top:1px solid var(--border-card); padding-top:15px;">
@@ -397,7 +388,6 @@
             </div>
         </div>
 
-        <!-- SYSTÈME -->
         <div id="tab-system" class="tab-content">
             <h3 style="margin-bottom:10px;">🛠️ Mode Maintenance</h3>
             <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Bloque la création et le rejoindre des salles.</p>
@@ -434,19 +424,19 @@
     let worldMap = null;
     let markersLayer = null;
 
-    // Thème
     if (localStorage.getItem('adminTheme') === 'dark') document.body.classList.add('dark');
     function toggleTheme() {
         document.body.classList.toggle('dark');
         localStorage.setItem('adminTheme', document.body.classList.contains('dark') ? 'dark' : 'light');
     }
 
-    // 👇 INITIALISATION DE LA CARTE DU MONDE
+    // 👇 CARTE AVEC TUILES OPENSTREETMAP (sans clé API)
     function initMap() {
         if (worldMap) return;
         worldMap = L.map('worldMap', { worldCopyJump: true, minZoom: 2, maxZoom: 10, scrollWheelZoom: false }).setView([20, 0], 2);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-            attribution: '© OpenStreetMap, © CARTO', maxZoom: 19
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            maxZoom: 19
         }).addTo(worldMap);
         markersLayer = L.layerGroup().addTo(worldMap);
     }
@@ -459,7 +449,7 @@
             if (!markersLayer) return;
             markersLayer.clearLayers();
             if (points.length === 0) {
-                $('mapInfo').textContent = 'Aucune position géolocalisée pour le moment (reconnecte-toi pour en ajouter).';
+                $('mapInfo').textContent = 'Aucune position géolocalisée pour le moment. Déconnecte-toi puis reconnecte-toi pour qu\'une nouvelle position soit enregistrée.';
                 return;
             }
             const now = Date.now();
@@ -467,7 +457,6 @@
             points.forEach(p => {
                 total += p.count;
                 const active = (now - new Date(p.lastDate).getTime()) < 24 * 60 * 60 * 1000;
-                // Couleur : root = rose, actif < 24h = vert, sinon bleu
                 let color = '#2563eb';
                 if (p.users.includes('root')) color = '#ec4899';
                 else if (active) color = '#22c55e';
@@ -538,7 +527,7 @@
         statsInterval = setInterval(() => {
             updateStats();
             if ($('tab-rooms').classList.contains('active')) loadRooms();
-            loadGeoLogs(); // 👈 rafraîchit aussi la carte
+            loadGeoLogs();
         }, 5000);
     }
 
@@ -564,54 +553,26 @@
             $('lastUpdated').textContent = new Date().toLocaleTimeString('fr-FR');
             const icon = $('globalStatusIcon');
             if (s.rooms > 0) { icon.textContent = '✔'; icon.classList.add('ok'); } else { icon.textContent = '!'; icon.classList.remove('ok'); }
-
             const pct1 = s.totalSongs > 0 ? Math.round((s.songsWithCat / s.totalSongs) * 100) : 100;
-            $('pctSongsWithCat').textContent = pct1 + '%';
-            $('songsWithoutCat').textContent = s.songsWithoutCat;
-            $('totalSongsLabel').textContent = s.totalSongs + ' musiques';
-            setGauge('gauge1', pct1);
-
+            $('pctSongsWithCat').textContent = pct1 + '%'; $('songsWithoutCat').textContent = s.songsWithoutCat; $('totalSongsLabel').textContent = s.totalSongs + ' musiques'; setGauge('gauge1', pct1);
             const pct2 = s.totalCategories > 0 ? Math.round((s.activeCategories / s.totalCategories) * 100) : 100;
-            $('pctActiveCats').textContent = pct2 + '%';
-            $('emptyCats').textContent = s.emptyCategories;
-            $('totalCatsLabel').textContent = s.totalCategories + ' thèmes';
-            setGauge('gauge2', pct2);
-
-            $('totalSongsBig').textContent = s.totalSongs;
-            $('totalAdminsBig').textContent = s.adminsCount;
-            $('statRooms').textContent = s.rooms;
-            $('statPlayers').textContent = s.totalPlayers;
-            $('statHistory').textContent = s.historyCount;
-            $('statLogs').textContent = s.logsCount;
-
-            const mins = Math.floor(s.uptime / 60);
-            $('uptimeVal').textContent = mins > 0 ? mins + 'm' : s.uptime + 's';
-            $('geminiStatus').textContent = s.geminiKeyPresent ? '✔ Gemini' : '⚠ Gemini';
-            $('geminiStatus').style.color = s.geminiKeyPresent ? '' : 'var(--amber)';
-
+            $('pctActiveCats').textContent = pct2 + '%'; $('emptyCats').textContent = s.emptyCategories; $('totalCatsLabel').textContent = s.totalCategories + ' thèmes'; setGauge('gauge2', pct2);
+            $('totalSongsBig').textContent = s.totalSongs; $('totalAdminsBig').textContent = s.adminsCount;
+            $('statRooms').textContent = s.rooms; $('statPlayers').textContent = s.totalPlayers; $('statHistory').textContent = s.historyCount; $('statLogs').textContent = s.logsCount;
+            const mins = Math.floor(s.uptime / 60); $('uptimeVal').textContent = mins > 0 ? mins + 'm' : s.uptime + 's';
+            $('geminiStatus').textContent = s.geminiKeyPresent ? '✔ Gemini' : '⚠ Gemini'; $('geminiStatus').style.color = s.geminiKeyPresent ? '' : 'var(--amber)';
             $('barRooms').style.height = Math.min(100, Math.max(8, s.rooms * 20)) + '%';
             $('barPlayers').style.height = Math.min(100, Math.max(8, s.totalPlayers * 10)) + '%';
             $('barSongs').style.height = Math.min(100, Math.max(10, s.totalSongs * 2)) + '%';
             $('barCats').style.height = Math.min(100, Math.max(8, s.totalCategories * 10)) + '%';
             $('barRAM').style.height = Math.min(100, Math.max(10, s.memoryMB)) + '%';
-
-            $('covSongs').style.width = pct1 + '%';
-            $('covCats').style.width = pct2 + '%';
-            $('covRAM').style.width = Math.min(100, s.memoryMB) + '%';
-            $('covGemini').style.width = s.geminiKeyPresent ? '100%' : '0%';
-
+            $('covSongs').style.width = pct1 + '%'; $('covCats').style.width = pct2 + '%'; $('covRAM').style.width = Math.min(100, s.memoryMB) + '%'; $('covGemini').style.width = s.geminiKeyPresent ? '100%' : '0%';
             const bars = $('catBars'); bars.innerHTML = '';
-            const counts = Object.values(s.catCounts || {});
-            const maxC = Math.max(...counts, 1);
+            const counts = Object.values(s.catCounts || {}); const maxC = Math.max(...counts, 1);
             if (counts.length === 0) bars.innerHTML = '<div style="font-size:0.75rem; color:var(--text-dim); margin:auto;">Aucune donnée</div>';
             else counts.slice(0,12).forEach(c => { const b = document.createElement('div'); b.className = 'mini-bar'+(c===maxC?' dark':''); b.style.height = Math.max(8, Math.round(c/maxC*100))+'%'; b.title = c+' musique(s)'; bars.appendChild(b); });
-
             const alerts = $('alertsContainer'); alerts.innerHTML = '';
-            (s.alerts || []).forEach(a => {
-                const div = document.createElement('div'); div.className = 'alert ' + a.level;
-                div.innerHTML = (a.level === 'error' ? '❌ ' : a.level === 'warn' ? '⚠️ ' : 'ℹ️ ') + a.msg;
-                alerts.appendChild(div);
-            });
+            (s.alerts || []).forEach(a => { const div = document.createElement('div'); div.className = 'alert ' + a.level; div.innerHTML = (a.level === 'error' ? '❌ ' : a.level === 'warn' ? '⚠️ ' : 'ℹ️ ') + a.msg; alerts.appendChild(div); });
         } catch (e) {}
     }
     function setGauge(id, pct) { const el = $(id); const total = 172.8; el.style.strokeDashoffset = total - (total * pct) / 100; el.style.stroke = pct >= 80 ? '#22c55e' : (pct >= 50 ? '#f59e0b' : '#ef4444'); }
