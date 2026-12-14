@@ -442,4 +442,213 @@
 
         ['guessTitle','guessArtist'].forEach(id => {
             $(id).addEventListener('input', () => {
-                const ready = $('guessTitle').
+                const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim();
+                $('submitAnswerBtn').classList.toggle('btn-ready', !!ready);
+            });
+            $(id).addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const hasContent = $('guessTitle').value.trim() || $('guessArtist').value.trim();
+                    if (hasContent && !$('submitAnswerBtn').disabled) $('submitAnswerBtn').click();
+                }
+            });
+        });
+    }
+
+    function updatePlayerList(players, teamScores) {
+        $('playerList').innerHTML = '';
+        players.sort((a,b)=>b.score-a.score).forEach((p,i)=>{
+            const li=document.createElement('li');
+            const left=document.createElement('span');
+            const medal = i===0&&p.score>0?'🥇':i===1&&p.score>0?'🥈':'';
+            left.textContent = `${medal} ${p.avatar||'👤'} ${p.name}`;
+            if (p.team) { const tb=document.createElement('span'); tb.className='team-badge '+(p.team==='red'?'team-red':'team-blue'); tb.textContent = p.team==='red'?'ROUGE':'BLEU'; left.appendChild(tb); }
+            const sc=document.createElement('span'); sc.className='score'; sc.textContent=`${p.score} pts`;
+            li.appendChild(left); li.appendChild(sc); $('playerList').appendChild(li);
+        });
+        if (currentTeamMode && teamScores) {
+            $('teamScores').classList.remove('hidden');
+            $('teamScores').innerHTML = `<span style="color:#f87171;">🔴 Rouge: ${teamScores.red}</span><span style="color:#93c5fd;">🔵 Bleu: ${teamScores.blue}</span>`;
+        } else $('teamScores').classList.add('hidden');
+    }
+
+    socket.on('playerListUpdated', data => updatePlayerList(data.players, data.teamScores));
+
+    function playSongNow(data) {
+        clearInterval(timerInterval); if(hintTimeout) clearTimeout(hintTimeout);
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
+        const {youtubeId, startAt, duration, currentCount, maxSongs} = data;
+        if (maxSongs < 9999) { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount} / ${maxSongs}`; }
+        else { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount}`; }
+        pulseEl($('songCounter'));
+
+        // 🆕 Le bouton "Lancer la partie" disparaît dès qu'une chanson démarre
+        $('nextSongBtn').classList.add('hidden');
+
+        $('revealCard').classList.add('hidden'); $('readyBtn').style.display='none';
+        $('revealCover').classList.remove('cover-glow');
+        $('answerZone').style.display='block'; $('songStatus').textContent='🎧 À vous de jouer !';
+        $('guessTitle').value=''; $('guessArtist').value=''; $('guessTitle').disabled=false; $('guessArtist').disabled=false;
+        $('submitAnswerBtn').disabled=false; $('submitAnswerBtn').textContent='✅ Valider'; $('submitAnswerBtn').className='';
+        $('hintDisplay').style.display='none'; $('hintDisplay').textContent='';
+        $('hintBtn').disabled=false; $('hintBtn').textContent='💡 Indice (1x)'; $('fiftyBtn').disabled=false;
+
+        $('revealBtn').classList.add('hidden');
+        $('topControls').classList.remove('hidden');
+        if (currentHostMode) $('topControls').querySelector('.volume-wrapper').classList.add('hidden');
+
+        $('timerFill').classList.remove('urgent');
+        if ($('timerBar')) $('timerBar').classList.remove('urgent');
+
+        let timeLeft = duration; $('timerFill').style.width='100%'; $('timerFill').style.background='linear-gradient(90deg, var(--primary), #ec4899)';
+        timerInterval = setInterval(()=>{
+            timeLeft-=0.1;
+            if(timeLeft<=0){
+                timeLeft=0; clearInterval(timerInterval);
+                if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
+                socket.emit('revealAnswer', currentRoomId);
+            } else {
+                $('timerFill').style.width=(timeLeft/duration)*100+'%';
+                if(timeLeft<=5){
+                    $('timerFill').style.background='var(--danger)';
+                    $('timerFill').classList.add('urgent');
+                    if ($('timerBar')) $('timerBar').classList.add('urgent');
+                    if(Math.abs(timeLeft-Math.round(timeLeft))<0.05) playSound('tick');
+                }
+            }
+        },100);
+        if (!currentHostMode) { ytPlayer.loadVideoById({videoId:youtubeId, startSeconds:startAt}); ytPlayer.setVolume(currentVolume); ytPlayer.playVideo(); }
+    }
+
+    socket.on('newSong', data => { if (!ytReady && !currentHostMode) { $('songStatus').textContent='Chargement du lecteur...'; pendingSong=data; return; } playSongNow(data); });
+    socket.on('songBlocked', ({title}) => { $('songStatus').textContent = `⚠️ "${title}" est bloquée, passage à la suivante...`; });
+
+    $('hintBtn').onclick = () => { initAudio(); $('hintBtn').disabled=true; $('hintBtn').textContent='⏳...'; socket.emit('askHint', currentRoomId); hintTimeout=setTimeout(()=>{ if($('hintBtn').textContent==='⏳...'){ $('hintDisplay').style.display='block'; $('hintDisplay').textContent='💡 Indice : C\'est un tube !'; $('hintBtn').textContent='Indice utilisé'; } },6000); };
+    socket.on('hintLoading', ()=>{ $('hintDisplay').style.display='block'; $('hintDisplay').textContent="L'IA réfléchit... 🤖"; });
+    socket.on('hintReceived', ({hint})=>{ if(hintTimeout) clearTimeout(hintTimeout); $('hintDisplay').style.display='block'; $('hintDisplay').textContent='💡 ' + hint; $('hintBtn').textContent='Indice utilisé'; });
+
+    $('fiftyBtn').onclick = () => { $('fiftyBtn').disabled=true; socket.emit('useFifty', {roomId:currentRoomId}); };
+    socket.on('fiftyResult', ({masked}) => { $('hintDisplay').style.display='block'; $('hintDisplay').textContent='🔀 ' + masked; });
+
+    socket.on('aiRoast', ({player, roast}) => {
+        const t=document.createElement('div'); t.className='toast';
+        const icon=document.createElement('div'); icon.className='toast-icon'; icon.textContent='🤖';
+        const txt=document.createElement('div'); txt.className='toast-text';
+        const strong=document.createElement('strong'); strong.textContent=`L'IA à ${player} :`;
+        txt.appendChild(strong); txt.appendChild(document.createElement('br')); txt.appendChild(document.createTextNode(roast));
+        t.appendChild(icon); t.appendChild(txt); $('toastContainer').appendChild(t); setTimeout(()=>t.remove(),5000);
+    });
+
+    socket.on('answerResult', ({pointsGagnes,titleFound,artistFound,total,eliminated,speedBonus}) => {
+        if (pointsGagnes>0) {
+            playSound('success');
+            const myLi = Array.from(document.querySelectorAll('#playerList li')).find(li => {
+                const firstSpan = li.querySelector('span');
+                return firstSpan && firstSpan.textContent.trim().endsWith(playerName);
+            });
+            if (myLi) {
+                const sc = myLi.querySelector('.score');
+                if (sc) pulseEl(sc);
+                if (total >= 30) {
+                    const r = myLi.getBoundingClientRect();
+                    burstAt(r.left + r.width / 2, r.top + r.height / 2, 24);
+                }
+            }
+        }
+        if (pointsGagnes<0||eliminated) playSound('fail');
+        if (eliminated) {
+            glitchEl($('answerZone'));
+            $('guessTitle').disabled=true; $('guessArtist').disabled=true; $('submitAnswerBtn').disabled=true;
+            $('songStatus').textContent='☠️ Éliminé pour cette manche !';
+            return;
+        }
+        if (titleFound) { $('guessTitle').disabled=true; $('guessTitle').value='✅ Trouvé'; }
+        if (artistFound) { $('guessArtist').disabled=true; $('guessArtist').value='✅ Trouvé'; }
+        if (pointsGagnes>0) {
+            $('submitAnswerBtn').className='btn-success';
+            $('submitAnswerBtn').textContent=`+${pointsGagnes} pts !${speedBonus>0?` (+${speedBonus} rapide)`:''}`;
+            $('submitAnswerBtn').classList.remove('btn-ready');
+        }
+        else if (pointsGagnes<0) { $('answerZone').classList.add('shake'); setTimeout(()=>$('answerZone').classList.remove('shake'),500); $('submitAnswerBtn').className='btn-danger'; $('submitAnswerBtn').textContent=`${pointsGagnes} pts...`; }
+        else { $('answerZone').classList.add('shake'); setTimeout(()=>$('answerZone').classList.remove('shake'),500); $('submitAnswerBtn').className='btn-danger'; $('submitAnswerBtn').textContent='❌ Raté'; }
+        setTimeout(()=>{ if(titleFound&&artistFound){ $('submitAnswerBtn').disabled=true; $('submitAnswerBtn').textContent='Parfait !'; } else { $('submitAnswerBtn').className=''; $('submitAnswerBtn').textContent='✅ Valider'; } },2000);
+    });
+
+    async function getAlbumCover(title, artist, youtubeId) {
+        try {
+            const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist + ' ' + title)}&entity=song&limit=1`);
+            const d = await r.json();
+            if (d.results && d.results.length) {
+                const res = d.results[0];
+                const itunesArtist = (res.artistName || '').toLowerCase();
+                const ourArtist = artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
+                const ourFirstWord = ourArtist.split(/\s+/)[0] || '';
+                const itunesFirstWord = itunesArtist.split(/\s+/)[0] || '';
+                const artistMatch = (ourFirstWord.length > 2 && itunesArtist.includes(ourFirstWord)) ||
+                                    (itunesFirstWord.length > 2 && ourArtist.includes(itunesFirstWord));
+                if (artistMatch) { const u = res.artworkUrl100; if (u) return u.replace('100x100bb', '600x600bb'); }
+            }
+        } catch (e) { console.warn("iTunes échoué, fallback YouTube"); }
+        return `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`;
+    }
+
+    socket.on('songRevealed', async ({song, players, teamScores, resultDuration}) => {
+        clearInterval(timerInterval); if (ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
+        $('answerZone').style.display='none'; $('topControls').classList.add('hidden'); $('revealBtn').classList.add('hidden');
+        $('revealCard').classList.remove('hidden');
+        flashScreen();
+        $('revealCover').src = '';
+        $('revealCover').classList.remove('cover-glow');
+        $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
+        updatePlayerList(players, teamScores);
+        const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId);
+        $('revealCover').onerror = () => { $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; $('revealCover').onerror = null; };
+        $('revealCover').src = coverUrl;
+        $('revealCover').classList.add('cover-glow');
+
+        const rd = resultDuration || 5;
+        let remaining = rd;
+        $('readyBtn').style.display = 'block';
+        $('readyBtn').textContent = `⏭️ Prochaine musique dans ${remaining}s`;
+
+        revealCountdownInterval = setInterval(() => {
+            remaining--;
+            if (remaining > 0) { $('readyBtn').textContent = `⏭️ Prochaine musique dans ${remaining}s`; pulseEl($('readyBtn')); }
+            else { clearInterval(revealCountdownInterval); revealCountdownInterval = null; $('readyBtn').textContent = `⏭️ Chargement...`; }
+        }, 1000);
+    });
+
+    socket.on('gameOver', ({message, players, teamScores}) => {
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
+        $('gameScreen').classList.add('hidden'); $('endGameScreen').classList.remove('hidden');
+        document.querySelectorAll('.confetti').forEach(e=>e.remove());
+        for(let i=0;i<50;i++){ let c=document.createElement('div'); c.className='confetti'; c.style.left=Math.random()*100+'vw'; c.style.animationDuration=(Math.random()*2+2)+'s'; c.style.background=['#6366f1','#ec4899','#10b981','#f59e0b'][Math.floor(Math.random()*4)]; $('endGameScreen').appendChild(c); }
+        if(players.length>0){
+            players.sort((a,b)=>b.score-a.score);
+            $('winnerText').textContent = `Félicitations ${players[0].name} !`;
+            $('winnerScore').textContent = players[0].score>0 ? `Avec ${players[0].score} points !` : `Personne n'a marqué de points...`;
+            const podium=$('podium'); podium.innerHTML='';
+            players.slice(0,3).forEach((p,i)=>{ const d=document.createElement('div'); d.className='podium-item'+(i===0?' podium-1':''); d.innerHTML=`<div class="avatar">${p.avatar||'👤'}</div><div class="name"></div><div class="pts">${p.score} pts</div>`; d.querySelector('.name').textContent=p.name; podium.appendChild(d); });
+        }
+    });
+
+    $('copyRecapBtn').onclick = () => {
+        let recap = `🎵 WhatheSong - Récapitulatif\n\n`;
+        const items = Array.from($('playerList').children).map(li=>li.textContent.trim());
+        recap += items.join('\n');
+        navigator.clipboard.writeText(recap).then(()=>{ $('copyRecapBtn').textContent='✅ Copié !'; setTimeout(()=>$('copyRecapBtn').textContent='📋 Copier le récap',2000); });
+    };
+
+    $('nextSongBtn').onclick = () => {
+        if(!ytReady && !currentHostMode) return $('songStatus').textContent='Lecteur en cours de chargement...';
+        socket.emit('startNewSong', currentRoomId);
+        $('revealCard').classList.add('hidden');
+        $('revealBtn').classList.add('hidden');
+        $('topControls').classList.add('hidden');
+    };
+    $('revealBtn').onclick = () => { clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); };
+    $('submitAnswerBtn').onclick = () => { const t=$('guessTitle').value==='✅ Trouvé'?'':$('guessTitle').value; const a=$('guessArtist').value==='✅ Trouvé'?'':$('guessArtist').value; if(t||a) socket.emit('submitAnswer',{roomId:currentRoomId,titleGuess:t,artistGuess:a}); };
+</script>
+</body>
+</html>
