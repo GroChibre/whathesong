@@ -55,7 +55,7 @@ async function generateHint(t, a) {
     return await callGemini(p) || FALLBACK_HINTS[Math.floor(Math.random() * FALLBACK_HINTS.length)];
 }
 
-// --- MONGO (avec .then, pas de await isolé) ---
+// --- MONGO ---
 mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS: 30000 })
 .then(() => console.log("✅ WhatheSong connecté à MongoDB"))
 .catch(err => console.error("❌ MongoDB:", err));
@@ -83,7 +83,6 @@ const SongStat = mongoose.model('SongStat', SongStatSchema);
 const SettingsSchema = new mongoose.Schema({ key: { type: String, unique: true }, value: mongoose.Schema.Types.Mixed });
 const Settings = mongoose.model('Settings', SettingsSchema);
 
-// initDB est async, appelée par un callback (pas d'await isolé)
 async function initDB() {
     try {
         if (await Admin.countDocuments() === 0) await Admin.create({ username: "root", password: bcrypt.hashSync("root123", 10), role: "root" });
@@ -109,7 +108,6 @@ async function authenticate(req, res, next) {
 }
 function isRoot(req, res, next) { if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' }); next(); }
 
-// Rate-limit login
 app.use('/api/admin/login', (req, res, next) => {
     const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
     if (!rateLimit('login:' + ip, 10, 60000)) return res.status(429).json({ error: 'Trop de tentatives. Réessaie dans 1 minute.' });
@@ -129,19 +127,13 @@ app.post('/api/admin/login', async (req, res) => {
             const r = await fetch(`https://ipapi.co/${ip}/json/`);
             const d = await r.json();
             if (!d.error) {
-                country = d.country_name || 'Inconnu';
-                city = d.city || '';
+                country = d.country_name || 'Inconnu'; city = d.city || '';
                 lat = typeof d.latitude === 'number' ? d.latitude : null;
                 lng = typeof d.longitude === 'number' ? d.longitude : null;
             } else {
                 const r2 = await fetch(`https://ipwho.is/${ip}`);
                 const d2 = await r2.json();
-                if (d2.success) {
-                    country = d2.country || 'Inconnu';
-                    city = d2.city || '';
-                    lat = d2.latitude;
-                    lng = d2.longitude;
-                }
+                if (d2.success) { country = d2.country || 'Inconnu'; city = d2.city || ''; lat = d2.latitude; lng = d2.longitude; }
             }
         }
     } catch (e) {}
@@ -226,6 +218,8 @@ app.post('/api/admin/live-rooms', authenticate, async (req, res) => {
 app.post('/api/admin/close-room', authenticate, async (req, res) => {
     const { roomId } = req.body;
     if (!rooms.has(roomId)) return res.status(404).json({ error: 'Salle introuvable' });
+    const room = rooms.get(roomId);
+    if (room && room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
     io.to(roomId).emit('gameOver', { message: '🛑 Salle fermée par un administrateur.', players: getPlayersList(roomId), teamScores: getTeamScores(roomId) });
     rooms.delete(roomId);
     await audit(req.user.username, 'CLOSE_ROOM', roomId);
@@ -364,12 +358,14 @@ function emitPlayers(roomId) { io.to(roomId).emit('playerListUpdated', { players
 
 async function endGame(roomId, message) {
     const finalScores = getPlayersList(roomId); const teamScores = getTeamScores(roomId); const room = rooms.get(roomId);
+    if (room && room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
     await History.create({ category: room ? room.categories.join(' + ') : 'Inconnu', winner: finalScores[0]?.name || 'Personne', scores: finalScores });
     io.to(roomId).emit('gameOver', { message, players: finalScores, teamScores });
 }
 
 async function launchNextSong(roomId, increment = true) {
     const room = rooms.get(roomId); if (!room) return; if (room.launching) return;
+    if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
     room.launching = true; room.skipPending = false;
     try {
         if (room.players.size === 0) { io.to(roomId).emit('errorMsg', 'Aucun joueur connecté.'); return; }
@@ -389,27 +385,29 @@ async function launchNextSong(roomId, increment = true) {
 io.on('connection', (socket) => {
   const ip = (socket.handshake.headers['x-forwarded-for'] || socket.handshake.address || '').toString().split(',')[0].trim();
 
-  socket.on('createRoom', async ({ playerName, avatar, categories, duration, mode, maxSongs, teamMode }) => {
+  socket.on('createRoom', async ({ playerName, avatar, categories, duration, mode, maxSongs, teamMode, resultDuration }) => {
     if (!rateLimit('socket:' + ip, 30, 60000)) return socket.emit('errorMsg', 'Trop de requêtes, patiente un peu.');
     if (await getMaintenance()) return socket.emit('errorMsg', '🛠️ Maintenance en cours. Réessaie dans quelques instants.');
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
     const songLimit = (maxSongs && maxSongs > 0) ? maxSongs : 9999;
-    const room = { players: new Map(), currentSong: null, usedSongIds: new Set(), categories: categories || ['Général'], duration: duration || 20, mode: mode || 'normal', maxSongs: songLimit, playedCount: 0, playerProgress: {}, readyPlayers: new Set(), teamMode: !!teamMode, hostMode: false, launching: false, skipPending: false };
+    const rd = (resultDuration && resultDuration > 0) ? resultDuration : 5;
+    const room = { players: new Map(), currentSong: null, usedSongIds: new Set(), categories: categories || ['Général'], duration: duration || 20, mode: mode || 'normal', maxSongs: songLimit, playedCount: 0, playerProgress: {}, readyPlayers: new Set(), teamMode: !!teamMode, hostMode: false, launching: false, skipPending: false, resultDuration: rd, revealTimer: null };
     rooms.set(roomId, room);
     room.players.set(socket.id, { name: playerName, avatar, score: 0, team: room.teamMode ? 'red' : null });
     socket.join(roomId);
-    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: false, teamMode: room.teamMode, teamScores: getTeamScores(roomId) });
+    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: false, teamMode: room.teamMode, teamScores: getTeamScores(roomId), resultDuration: room.resultDuration });
   });
 
-  socket.on('createHostRoom', async ({ categories, duration, mode, maxSongs, teamMode }) => {
+  socket.on('createHostRoom', async ({ categories, duration, mode, maxSongs, teamMode, resultDuration }) => {
     if (!rateLimit('socket:' + ip, 30, 60000)) return socket.emit('errorMsg', 'Trop de requêtes.');
     if (await getMaintenance()) return socket.emit('errorMsg', '🛠️ Maintenance en cours.');
     const roomId = Math.random().toString(36).substring(2, 8).toUpperCase();
     const songLimit = (maxSongs && maxSongs > 0) ? maxSongs : 9999;
-    const room = { players: new Map(), currentSong: null, usedSongIds: new Set(), categories: categories || ['Général'], duration: duration || 20, mode: mode || 'normal', maxSongs: songLimit, playedCount: 0, playerProgress: {}, readyPlayers: new Set(), teamMode: !!teamMode, hostMode: true, hostSocketId: socket.id, launching: false, skipPending: false };
+    const rd = (resultDuration && resultDuration > 0) ? resultDuration : 5;
+    const room = { players: new Map(), currentSong: null, usedSongIds: new Set(), categories: categories || ['Général'], duration: duration || 20, mode: mode || 'normal', maxSongs: songLimit, playedCount: 0, playerProgress: {}, readyPlayers: new Set(), teamMode: !!teamMode, hostMode: true, hostSocketId: socket.id, launching: false, skipPending: false, resultDuration: rd, revealTimer: null };
     rooms.set(roomId, room);
     socket.join(roomId);
-    socket.emit('roomCreatedHost', { roomId, categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, teamMode: room.teamMode, duration: room.duration });
+    socket.emit('roomCreatedHost', { roomId, categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, teamMode: room.teamMode, duration: room.duration, resultDuration: room.resultDuration });
   });
 
   socket.on('joinRoom', async ({ roomId, playerName, avatar }) => {
@@ -421,7 +419,7 @@ io.on('connection', (socket) => {
     room.players.set(socket.id, { name: playerName, avatar, score: 0, team });
     socket.join(roomId);
     emitPlayers(roomId);
-    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: !!room.hostMode, teamMode: room.teamMode, teamScores: getTeamScores(roomId) });
+    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: !!room.hostMode, teamMode: room.teamMode, teamScores: getTeamScores(roomId), resultDuration: room.resultDuration });
   });
 
   socket.on('sendMessage', ({ roomId, message }) => {
@@ -496,9 +494,24 @@ io.on('connection', (socket) => {
   });
 
   socket.on('revealAnswer', (roomId) => {
-    const room = rooms.get(roomId); if (!room || !room.currentSong) return;
-    io.to(roomId).emit('songRevealed', { song: room.currentSong, players: getPlayersList(roomId), teamScores: getTeamScores(roomId) });
+    const room = rooms.get(roomId);
+    if (!room || !room.currentSong) return;
+
+    if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
+
+    const song = room.currentSong;
+    const players = getPlayersList(roomId);
+    const teamScores = getTeamScores(roomId);
+    const resultDuration = room.resultDuration || 5;
+
+    io.to(roomId).emit('songRevealed', { song, players, teamScores, resultDuration });
     room.currentSong = null;
+
+    // 🆕 Compte à rebours géré côté serveur : passage automatique à la musique suivante
+    room.revealTimer = setTimeout(() => {
+        room.revealTimer = null;
+        if (rooms.has(roomId)) launchNextSong(roomId, true);
+    }, resultDuration * 1000);
   });
 
   socket.on('skipBlocked', (roomId) => {
@@ -508,14 +521,45 @@ io.on('connection', (socket) => {
     setTimeout(() => { launchNextSong(roomId, false); }, 1500);
   });
 
+  // 🚪 Quitter la salle proprement
+  socket.on('leaveRoom', (roomId) => {
+    const room = rooms.get(roomId);
+    if (!room) return;
+
+    if (room.players.has(socket.id)) {
+        room.players.delete(socket.id);
+        socket.leave(roomId);
+        if (room.players.size === 0) {
+            if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
+            rooms.delete(roomId);
+        } else {
+            emitPlayers(roomId);
+        }
+        return;
+    }
+
+    if (room.hostMode && room.hostSocketId === socket.id) {
+        if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
+        io.to(roomId).emit('gameOver', {
+            message: '📺 L\'hôte TV a quitté la partie.',
+            players: getPlayersList(roomId),
+            teamScores: getTeamScores(roomId)
+        });
+        rooms.delete(roomId);
+    }
+  });
+
   socket.on('disconnect', () => {
     for (const [roomId, room] of rooms.entries()) {
       if (room.players.has(socket.id)) {
         room.players.delete(socket.id);
-        if (room.players.size === 0) rooms.delete(roomId);
-        else emitPlayers(roomId);
+        if (room.players.size === 0) {
+            if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
+            rooms.delete(roomId);
+        } else emitPlayers(roomId);
         break;
       } else if (room.hostMode && room.hostSocketId === socket.id) {
+        if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
         io.to(roomId).emit('gameOver', { message: '📺 L\'hôte TV s\'est déconnecté.', players: getPlayersList(roomId), teamScores: getTeamScores(roomId) });
         rooms.delete(roomId);
         break;
