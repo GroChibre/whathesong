@@ -69,10 +69,7 @@ const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true
 const Admin = mongoose.model('Admin', AdminSchema);
 const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: '30d' } });
 const Session = mongoose.model('Session', SessionSchema);
-const LogSchema = new mongoose.Schema({ 
-    username: String, ip: String, country: String, city: String, lat: Number, lng: Number,
-    date: { type: Date, default: Date.now } 
-});
+const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, city: String, lat: Number, lng: Number, date: { type: Date, default: Date.now } });
 const Log = mongoose.model('Log', LogSchema);
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
 const History = mongoose.model('History', HistorySchema);
@@ -126,15 +123,8 @@ app.post('/api/admin/login', async (req, res) => {
         if (ip && ip !== '::1' && ip !== '127.0.0.1') {
             const r = await fetch(`https://ipapi.co/${ip}/json/`);
             const d = await r.json();
-            if (!d.error) {
-                country = d.country_name || 'Inconnu'; city = d.city || '';
-                lat = typeof d.latitude === 'number' ? d.latitude : null;
-                lng = typeof d.longitude === 'number' ? d.longitude : null;
-            } else {
-                const r2 = await fetch(`https://ipwho.is/${ip}`);
-                const d2 = await r2.json();
-                if (d2.success) { country = d2.country || 'Inconnu'; city = d2.city || ''; lat = d2.latitude; lng = d2.longitude; }
-            }
+            if (!d.error) { country = d.country_name || 'Inconnu'; city = d.city || ''; lat = typeof d.latitude === 'number' ? d.latitude : null; lng = typeof d.longitude === 'number' ? d.longitude : null; }
+            else { const r2 = await fetch(`https://ipwho.is/${ip}`); const d2 = await r2.json(); if (d2.success) { country = d2.country || 'Inconnu'; city = d2.city || ''; lat = d2.latitude; lng = d2.longitude; } }
         }
     } catch (e) {}
     await Log.create({ username: user.username, ip, country, city, lat, lng });
@@ -149,8 +139,7 @@ app.post('/api/admin/change-my-password', authenticate, async (req, res) => {
     if (!currentPassword || !newPassword || newPassword.length < 4) return res.status(400).json({ error: 'Mot de passe actuel requis + nouveau (min 4 caractères).' });
     const user = await Admin.findOne({ username: req.user.username });
     if (!user || !bcrypt.compareSync(currentPassword, user.password)) return res.status(401).json({ error: 'Mot de passe actuel incorrect.' });
-    user.password = bcrypt.hashSync(newPassword, 10);
-    await user.save();
+    user.password = bcrypt.hashSync(newPassword, 10); await user.save();
     await audit(req.user.username, 'CHANGE_MY_PASSWORD', '');
     res.json({ success: true, message: 'Mot de passe mis à jour !' });
 });
@@ -164,15 +153,12 @@ app.post('/api/admin/stats', authenticate, async (req, res) => {
         const historyCount = await History.countDocuments();
         const logsCount = await Log.countDocuments();
         const auditCount = await AuditLog.countDocuments();
-
         const totalSongs = songs.length;
         const songsWithCat = songs.filter(s => Array.isArray(s.category) && s.category.length > 0).length;
-        const catCounts = {};
-        categories.forEach(c => catCounts[c.name] = 0);
+        const catCounts = {}; categories.forEach(c => catCounts[c.name] = 0);
         songs.forEach(s => { if (Array.isArray(s.category)) s.category.forEach(cat => { catCounts[cat] = (catCounts[cat] || 0) + 1; }); });
         const activeCategories = Object.values(catCounts).filter(v => v > 0).length;
         let totalPlayers = 0; rooms.forEach(r => totalPlayers += r.players.size);
-
         const maintenance = await getMaintenance();
         const alerts = [];
         if (!process.env.GEMINI_API_KEY) alerts.push({ level: 'warn', msg: 'Clé GEMINI_API_KEY absente (IA désactivée)' });
@@ -181,7 +167,6 @@ app.post('/api/admin/stats', authenticate, async (req, res) => {
         if (memMB > 400) alerts.push({ level: 'warn', msg: `RAM élevée (${memMB} MB)` });
         if (totalSongs > 0 && songsWithCat < totalSongs) alerts.push({ level: 'warn', msg: `${totalSongs - songsWithCat} musique(s) sans thème` });
         if (maintenance) alerts.push({ level: 'info', msg: 'Mode maintenance ACTIF' });
-
         res.json({ rooms: rooms.size, totalPlayers, totalSongs, songsWithCat, songsWithoutCat: totalSongs - songsWithCat, totalCategories: categories.length, activeCategories, emptyCategories: categories.length - activeCategories, adminsCount, historyCount, logsCount, auditCount, catCounts, uptime: Math.floor(process.uptime()), memoryMB: memMB, geminiKeyPresent: !!process.env.GEMINI_API_KEY, maintenance, alerts });
     } catch (e) { res.status(500).json({ error: 'Erreur stats' }); }
 });
@@ -193,18 +178,12 @@ app.post('/api/admin/logs-geo', authenticate, async (req, res) => {
         for (const l of logs) {
             if (typeof l.lat !== 'number' || typeof l.lng !== 'number') continue;
             const key = l.ip;
-            if (!byIp[key]) {
-                byIp[key] = { ip: l.ip, country: l.country, city: l.city || '', lat: l.lat, lng: l.lng, count: 0, users: new Set(), lastDate: l.date, firstDate: l.date };
-            }
-            byIp[key].count++;
-            byIp[key].users.add(l.username);
+            if (!byIp[key]) { byIp[key] = { ip: l.ip, country: l.country, city: l.city || '', lat: l.lat, lng: l.lng, count: 0, users: new Set(), lastDate: l.date, firstDate: l.date }; }
+            byIp[key].count++; byIp[key].users.add(l.username);
             if (l.date > byIp[key].lastDate) byIp[key].lastDate = l.date;
             if (l.date < byIp[key].firstDate) byIp[key].firstDate = l.date;
         }
-        const result = Object.values(byIp).map(x => ({
-            ip: x.ip, country: x.country, city: x.city, lat: x.lat, lng: x.lng, count: x.count,
-            users: Array.from(x.users), lastDate: x.lastDate, firstDate: x.firstDate
-        }));
+        const result = Object.values(byIp).map(x => ({ ip: x.ip, country: x.country, city: x.city, lat: x.lat, lng: x.lng, count: x.count, users: Array.from(x.users), lastDate: x.lastDate, firstDate: x.firstDate }));
         res.json(result);
     } catch (e) { res.status(500).json({ error: 'Erreur logs-geo' }); }
 });
@@ -395,7 +374,8 @@ io.on('connection', (socket) => {
     rooms.set(roomId, room);
     room.players.set(socket.id, { name: playerName, avatar, score: 0, team: room.teamMode ? 'red' : null });
     socket.join(roomId);
-    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: false, teamMode: room.teamMode, teamScores: getTeamScores(roomId), resultDuration: room.resultDuration });
+    // 🆕 gameStarted: false car la partie n'a pas encore commencé
+    socket.emit('roomCreated', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: false, teamMode: room.teamMode, teamScores: getTeamScores(roomId), resultDuration: room.resultDuration, gameStarted: false });
   });
 
   socket.on('createHostRoom', async ({ categories, duration, mode, maxSongs, teamMode, resultDuration }) => {
@@ -419,7 +399,9 @@ io.on('connection', (socket) => {
     room.players.set(socket.id, { name: playerName, avatar, score: 0, team });
     socket.join(roomId);
     emitPlayers(roomId);
-    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: !!room.hostMode, teamMode: room.teamMode, teamScores: getTeamScores(roomId), resultDuration: room.resultDuration });
+    // 🆕 gameStarted : true si une musique est en cours, ou déjà jouée, ou révélation en attente
+    const gameStarted = room.playedCount > 0 || !!room.currentSong || !!room.revealTimer;
+    socket.emit('roomJoined', { roomId, players: getPlayersList(roomId), categories: room.categories, mode: room.mode, maxSongs: room.maxSongs, hostMode: !!room.hostMode, teamMode: room.teamMode, teamScores: getTeamScores(roomId), resultDuration: room.resultDuration, gameStarted });
   });
 
   socket.on('sendMessage', ({ roomId, message }) => {
@@ -436,7 +418,13 @@ io.on('connection', (socket) => {
     io.to(roomId).emit('emoji', { name: player.name, avatar: player.avatar, emoji });
   });
 
-  socket.on('startNewSong', async (roomId) => { await launchNextSong(roomId, true); });
+  // 🆕 SÉCURITÉ : bloque si une chanson est déjà en cours ou révélation en attente
+  socket.on('startNewSong', async (roomId) => {
+    const room = rooms.get(roomId);
+    if (!room) return;
+    if (room.currentSong || room.revealTimer) return;
+    await launchNextSong(roomId, true);
+  });
 
   socket.on('submitAnswer', async ({ roomId, titleGuess, artistGuess }) => {
     const room = rooms.get(roomId); if (!room || !room.currentSong) return;
@@ -496,18 +484,13 @@ io.on('connection', (socket) => {
   socket.on('revealAnswer', (roomId) => {
     const room = rooms.get(roomId);
     if (!room || !room.currentSong) return;
-
     if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
-
     const song = room.currentSong;
     const players = getPlayersList(roomId);
     const teamScores = getTeamScores(roomId);
     const resultDuration = room.resultDuration || 5;
-
     io.to(roomId).emit('songRevealed', { song, players, teamScores, resultDuration });
     room.currentSong = null;
-
-    // 🆕 Compte à rebours géré côté serveur : passage automatique à la musique suivante
     room.revealTimer = setTimeout(() => {
         room.revealTimer = null;
         if (rooms.has(roomId)) launchNextSong(roomId, true);
@@ -521,30 +504,19 @@ io.on('connection', (socket) => {
     setTimeout(() => { launchNextSong(roomId, false); }, 1500);
   });
 
-  // 🚪 Quitter la salle proprement
   socket.on('leaveRoom', (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
-
     if (room.players.has(socket.id)) {
         room.players.delete(socket.id);
         socket.leave(roomId);
-        if (room.players.size === 0) {
-            if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
-            rooms.delete(roomId);
-        } else {
-            emitPlayers(roomId);
-        }
+        if (room.players.size === 0) { if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; } rooms.delete(roomId); }
+        else emitPlayers(roomId);
         return;
     }
-
     if (room.hostMode && room.hostSocketId === socket.id) {
         if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
-        io.to(roomId).emit('gameOver', {
-            message: '📺 L\'hôte TV a quitté la partie.',
-            players: getPlayersList(roomId),
-            teamScores: getTeamScores(roomId)
-        });
+        io.to(roomId).emit('gameOver', { message: '📺 L\'hôte TV a quitté la partie.', players: getPlayersList(roomId), teamScores: getTeamScores(roomId) });
         rooms.delete(roomId);
     }
   });
@@ -553,10 +525,8 @@ io.on('connection', (socket) => {
     for (const [roomId, room] of rooms.entries()) {
       if (room.players.has(socket.id)) {
         room.players.delete(socket.id);
-        if (room.players.size === 0) {
-            if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
-            rooms.delete(roomId);
-        } else emitPlayers(roomId);
+        if (room.players.size === 0) { if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; } rooms.delete(roomId); }
+        else emitPlayers(roomId);
         break;
       } else if (room.hostMode && room.hostSocketId === socket.id) {
         if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; }
