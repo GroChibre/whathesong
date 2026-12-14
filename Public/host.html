@@ -29,7 +29,7 @@
         .panel h3 { font-size:0.85rem; color:var(--dim); text-transform:uppercase; margin-bottom:10px; }
         #playerList { list-style:none; }
         #playerList li { display:flex; justify-content:space-between; padding:8px; background:rgba(255,255,255,0.03); border-radius:8px; margin-bottom:5px; font-size:0.9rem; }
-        .score { color:var(--primary); font-weight:800; }
+        .score { color:var(--primary); font-weight:800; display:inline-block; }
         .timer-bar { height:12px; background:rgba(255,255,255,0.1); border-radius:6px; overflow:hidden; margin-bottom:15px; }
         .timer-fill { height:100%; width:100%; background:linear-gradient(90deg,var(--primary),#ec4899); transition:width 0.1s linear; }
         #status { font-size:1.4rem; font-weight:700; margin:15px 0; min-height:40px; }
@@ -42,6 +42,25 @@
         .controls button { flex:1; }
         .secondary { background:rgba(255,255,255,0.08); }
         @media (max-width:900px){ .layout{flex-direction:column;} .right{width:100%;} }
+
+        /* ==== PACK D'EFFETS ==== */
+        button { position: relative; overflow: hidden; }
+        .ripple { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.5); transform: scale(0); animation: rippleAnim 0.6s linear; pointer-events: none; }
+        @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
+        @keyframes scorePulse { 0% { transform: scale(1); } 40% { transform: scale(1.4); color: #10b981; text-shadow: 0 0 20px #10b981; } 100% { transform: scale(1); } }
+        .score-pulse { animation: scorePulse 0.7s ease-out; }
+        .flash-overlay { position: fixed; inset: 0; background: white; opacity: 0; z-index: 2500; pointer-events: none; animation: flashAnim 0.35s ease-out; }
+        @keyframes flashAnim { 0% { opacity: 0.4; } 100% { opacity: 0; } }
+        @keyframes timerUrgent { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.8); } }
+        .timer-fill.urgent { animation: timerUrgent 0.5s infinite; transform-origin: bottom; }
+        @keyframes tickPulse { 0% { box-shadow: 0 0 0 rgba(239,68,68,0); } 50% { box-shadow: 0 0 25px rgba(239,68,68,0.8); } 100% { box-shadow: 0 0 0 rgba(239,68,68,0); } }
+        .timer-bar.urgent { animation: tickPulse 1s infinite; }
+        @keyframes bgShift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+        body { background-size: 200% 200% !important; animation: bgShift 18s ease-in-out infinite; }
+        @keyframes coverGlow { 0%, 100% { box-shadow: 0 10px 25px rgba(0,0,0,0.6); } 50% { box-shadow: 0 10px 45px var(--primary-glow); } }
+        .cover-glow { animation: coverGlow 2s ease-in-out infinite; }
+        @keyframes popBadge { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+        .badge-pop { animation: popBadge 0.5s ease-out; }
     </style>
 </head>
 <body>
@@ -83,7 +102,7 @@
 
         <div class="layout">
             <div class="left">
-                <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+                <div class="timer-bar" id="timerBar"><div class="timer-fill" id="timerFill"></div></div>
                 <div id="status">En attente des joueurs...</div>
                 <div id="revealCard" class="hidden">
                     <img id="revealCover" class="cover" alt="Cover">
@@ -116,8 +135,27 @@
 <script>
     const socket = io();
     const $ = id => document.getElementById(id);
-    let currentRoomId = null, selectedCategories = [], ytPlayer = null, ytReady = false, timerInterval = null, currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
-    let currentHostMode = true;
+
+    /* ==== HELPERS D'EFFETS ==== */
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const rect = btn.getBoundingClientRect();
+        const ripple = document.createElement('span');
+        const size = Math.max(rect.width, rect.height);
+        ripple.className = 'ripple';
+        ripple.style.width = ripple.style.height = size + 'px';
+        ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
+        ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
+        btn.appendChild(ripple);
+        setTimeout(() => ripple.remove(), 600);
+    });
+    window.pulseEl = (el) => { if (!el) return; el.classList.remove('score-pulse'); void el.offsetWidth; el.classList.add('score-pulse'); };
+    window.flashScreen = () => { const f = document.createElement('div'); f.className = 'flash-overlay'; document.body.appendChild(f); setTimeout(() => f.remove(), 350); };
+
+    let currentRoomId = null, selectedCategories = [], ytPlayer = null, ytReady = false, timerInterval = null;
+    let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
+    let currentTeamMode = false;
 
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
     async function requestWakeLock(){ try{ if('wakeLock' in navigator) await navigator.wakeLock.request('screen'); }catch(e){} }
@@ -164,8 +202,26 @@
         clearInterval(timerInterval);
         $('revealCard').classList.add('hidden'); $('revealBtn').classList.remove('hidden');
         $('status').textContent = `🎧 Musique ${currentCount}${maxSongs<9999?'/'+maxSongs:''} — À vous de jouer !`;
-        let timeLeft = duration; $('timerFill').style.width='100%';
-        timerInterval = setInterval(()=>{ timeLeft-=0.1; if(timeLeft<=0){ timeLeft=0; clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); } else { $('timerFill').style.width=(timeLeft/duration)*100+'%'; } },100);
+        pulseEl($('status')); // ✨ Pop du statut
+
+        // ✨ Reset chrono urgent
+        $('timerFill').classList.remove('urgent');
+        if ($('timerBar')) $('timerBar').classList.remove('urgent');
+        $('revealCover').classList.remove('cover-glow');
+
+        let timeLeft = duration; $('timerFill').style.width='100%'; $('timerFill').style.background='linear-gradient(90deg, var(--primary), #ec4899)';
+        timerInterval = setInterval(()=>{
+            timeLeft-=0.1;
+            if(timeLeft<=0){ timeLeft=0; clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); }
+            else {
+                $('timerFill').style.width=(timeLeft/duration)*100+'%';
+                if(timeLeft<=5){
+                    $('timerFill').style.background='var(--danger)';
+                    $('timerFill').classList.add('urgent'); // ✨ Tremble
+                    if ($('timerBar')) $('timerBar').classList.add('urgent');
+                }
+            }
+        },100);
         if (ytReady) { ytPlayer.loadVideoById({videoId:youtubeId, startSeconds:startAt}); ytPlayer.setVolume(currentVolume); ytPlayer.playVideo(); }
     });
 
@@ -174,12 +230,22 @@
         $('revealBtn').classList.add('hidden'); $('revealCard').classList.remove('hidden');
         $('status').textContent = 'La chanson était :';
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
-        try { const r=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(song.artist+' '+song.title)}&entity=song&limit=1`); const d=await r.json(); if(d.results&&d.results.length) $('revealCover').src=d.results[0].artworkUrl100.replace('100x100bb','600x600bb'); else $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; } catch(e){ $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; }
+        flashScreen(); // ✨ Flash
+        try {
+            const r=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(song.artist+' '+song.title)}&entity=song&limit=1`);
+            const d=await r.json();
+            $('revealCover').src = (d.results&&d.results.length) ? d.results[0].artworkUrl100.replace('100x100bb','600x600bb') : `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
+        } catch(e){ $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; }
+        $('revealCover').classList.add('cover-glow'); // ✨ Halo
     });
 
     socket.on('gameOver', ({message, players}) => { clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo(); $('status').textContent = message; $('startBtn').disabled = true; $('revealBtn').classList.add('hidden'); });
 
-    socket.on('emoji', ({name, avatar, emoji}) => { const el=document.createElement('div'); el.className='floating-emoji'; el.textContent=emoji; el.style.left=(20+Math.random()*60)+'vw'; document.body.appendChild(el); setTimeout(()=>el.remove(),2600); });
+    socket.on('emoji', ({name, avatar, emoji}) => {
+        const el=document.createElement('div'); el.className='floating-emoji'; el.textContent=emoji;
+        el.style.left=(20+Math.random()*60)+'vw'; el.style.animation = 'floatUp 2.5s ease-out forwards';
+        document.body.appendChild(el); setTimeout(()=>el.remove(),2600);
+    });
     socket.on('newMessage', ({name, avatar, message}) => { const div=document.createElement('div'); div.style.marginBottom='4px'; div.textContent=`${avatar||'👤'} ${name} : ${message}`; $('chatMessages').appendChild(div); $('chatMessages').scrollTop=$('chatMessages').scrollHeight; });
     socket.on('errorMsg', msg => { $('status').textContent = msg; });
 
