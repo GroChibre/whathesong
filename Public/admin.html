@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>📊 Supervision - WhatheSong</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎵</text></svg>">
+    <!-- 👇 Leaflet (carte du monde) 👇 -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         :root {
             --bg-page: #f2f4f7; --bg-card: #ffffff; --border-card: #e2e8f0;
@@ -31,7 +34,6 @@
 
         #loginScreen { max-width: 400px; margin: 80px auto; background: var(--bg-card); padding: 35px; border-radius: 8px; border: 1px solid var(--border-card); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
         #loginScreen h1 { font-size: 1.4rem; margin-bottom: 20px; text-align: center; }
-
         #adminScreen { display: none; } #adminScreen.active { display: block; }
 
         .top-header { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
@@ -43,14 +45,29 @@
         .header-right { text-align: right; font-size: 0.8rem; color: var(--text-dim); display: flex; align-items: center; gap: 12px; }
         .header-right strong { color: var(--text-main); display: block; }
 
-        /* Alertes */
         .alerts-container { margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
         .alert { padding: 10px 14px; border-radius: 6px; font-size: 0.85rem; display: flex; align-items: center; gap: 8px; font-weight: 600; }
         .alert.error { background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.3); }
         .alert.warn { background: rgba(245,158,11,0.15); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
         .alert.info { background: rgba(37,99,235,0.15); color: var(--blue); border: 1px solid rgba(37,99,235,0.3); }
 
-        /* Grids */
+        /* 👇 CARTE DU MONDE 👇 */
+        .map-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 16px; }
+        .map-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .map-legend { display: flex; gap: 16px; font-size: 0.75rem; color: var(--text-dim); font-weight: 500; }
+        .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+        #worldMap { width: 100%; height: 440px; border-radius: 6px; border: 1px solid var(--border-card); z-index: 1; }
+        .map-info { font-size: 0.8rem; color: var(--text-dim); margin-top: 10px; text-align: right; }
+        /* Style des marqueurs personnalisés */
+        .custom-marker { background: transparent; border: none; }
+        .marker-pin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; font-size: 0.65rem; font-weight: 800; }
+        .leaflet-popup-content-wrapper { border-radius: 8px; }
+        .leaflet-popup-content { font-family: system-ui, sans-serif; font-size: 0.85rem; }
+        .leaflet-popup-content b { color: #2563eb; }
+        body.dark .leaflet-tile { filter: brightness(0.7) invert(1) hue-rotate(180deg) contrast(0.9) saturate(0.7); }
+        body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip { background: #1a1a2e; color: #f8fafc; }
+        body.dark .leaflet-popup-content b { color: #93c5fd; }
+
         .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
         .card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
         .card h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 12px; }
@@ -84,7 +101,6 @@
         .cov-bar-bg { background: var(--border-card); height: 10px; border-radius: 2px; width: 100%; overflow: hidden; }
         .cov-bar-fill { background: var(--blue); height: 100%; transition: width 0.4s; }
 
-        /* Tabs */
         .tabs { display: flex; background: var(--bg-card); padding: 0 10px; border: 1px solid var(--border-card); border-radius: 6px; margin-top: 20px; overflow-x: auto; }
         .tab-btn { padding: 12px 16px; background: none; border: none; color: var(--text-dim); font-weight: 600; font-size: 0.85rem; cursor: pointer; border-bottom: 3px solid transparent; margin: 0; width: auto; border-radius: 0; white-space: nowrap; }
         .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); background: transparent; }
@@ -113,7 +129,7 @@
 
         .theme-toggle { background: var(--border-card); color: var(--text-main); width: auto; padding: 6px 12px; margin: 0; font-size: 1rem; cursor: pointer; }
 
-        @media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr; } .header-right { width: 100%; justify-content: flex-end; } }
+        @media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr; } .header-right { width: 100%; justify-content: flex-end; } #worldMap { height: 320px; } }
         @media (max-width: 600px) { body { padding: 10px; } .list-item { flex-direction: column; align-items: flex-start; } .action-btns { width: 100%; } }
     </style>
 </head>
@@ -147,6 +163,20 @@
         </div>
 
         <div id="alertsContainer" class="alerts-container"></div>
+
+        <!-- 👇 CARTE DU MONDE DES CONNEXIONS ADMIN 👇 -->
+        <div class="map-card">
+            <h3>
+                <span>🌍 Carte des connexions Admin</span>
+                <span class="map-legend">
+                    <span><span class="legend-dot" style="background:#ec4899;"></span>Root</span>
+                    <span><span class="legend-dot" style="background:#2563eb;"></span>Admin</span>
+                    <span><span class="legend-dot" style="background:#22c55e;"></span>Actif &lt; 24h</span>
+                </span>
+            </h3>
+            <div id="worldMap"></div>
+            <div class="map-info" id="mapInfo">Chargement des positions...</div>
+        </div>
 
         <div class="grid-3">
             <div class="card">
@@ -262,10 +292,7 @@
             <div class="toolbar">
                 <input type="text" id="searchInput" placeholder="🔍 Rechercher titre ou artiste..." oninput="renderSongs()">
                 <select id="filterCategory" onchange="renderSongs()"><option value="">Toutes catégories</option></select>
-                <select id="filterStatus" onchange="renderSongs()">
-                    <option value="">Tous</option>
-                    <option value="nocat">Sans catégorie</option>
-                </select>
+                <select id="filterStatus" onchange="renderSongs()"><option value="">Tous</option><option value="nocat">Sans catégorie</option></select>
                 <a href="#" id="catalogLink" style="color:var(--blue); text-decoration:none; font-weight:bold; font-size:0.9rem; white-space:nowrap; padding:10px;">📚 Catalogue</a>
             </div>
             <div class="bulk-bar" id="bulkBar">
@@ -338,7 +365,6 @@
             <h3 style="margin-bottom:12px;">📤 Exporter</h3>
             <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Sauvegarde complète (musiques + catégories) en JSON.</p>
             <button onclick="exportData()" style="width:auto; padding:10px 20px;">Télécharger l'export JSON</button>
-            
             <h3 style="margin:25px 0 12px 0;">📥 Importer</h3>
             <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Colle le contenu d'un export JSON (ou un tableau de musiques).</p>
             <textarea id="importText" rows="8" placeholder='{"songs":[...], "categories":[...]}' style="font-family:monospace; font-size:0.8rem;"></textarea>
@@ -354,7 +380,7 @@
         <!-- LOGS & AUDIT -->
         <div id="tab-logs" class="tab-content">
             <h3 style="margin-bottom:10px;">🛡️ Connexions Admin</h3>
-            <table class="data-table" style="margin-bottom:25px;"><thead><tr><th>Date</th><th>Admin</th><th>IP</th><th>Pays</th></tr></thead><tbody id="logsTableBody"></tbody></table>
+            <table class="data-table" style="margin-bottom:25px;"><thead><tr><th>Date</th><th>Admin</th><th>IP</th><th>Pays</th><th>Ville</th></tr></thead><tbody id="logsTableBody"></tbody></table>
             <h3 style="margin-bottom:10px;">📜 Journal d'audit</h3>
             <table class="data-table"><thead><tr><th>Date</th><th>Admin</th><th>Action</th><th>Détails</th></tr></thead><tbody id="auditTableBody"></tbody></table>
         </div>
@@ -376,13 +402,11 @@
             <h3 style="margin-bottom:10px;">🛠️ Mode Maintenance</h3>
             <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Bloque la création et le rejoindre des salles.</p>
             <button id="maintenanceBtn" onclick="toggleMaintenance()" style="width:auto; padding:10px 20px;">Changer l'état</button>
-            
             <h3 style="margin:25px 0 10px 0;">🔑 Mon mot de passe</h3>
             <input type="password" id="myCurrentPass" placeholder="Mot de passe actuel">
             <input type="password" id="myNewPass" placeholder="Nouveau mot de passe">
             <button onclick="changeMyPassword()" style="width:auto; padding:10px 20px;">Mettre à jour</button>
             <div id="myPassMsg" class="msg"></div>
-            
             <h3 style="margin:25px 0 10px 0;">🧹 Purge des données</h3>
             <label>Jours à conserver</label>
             <input type="number" id="purgeDays" value="90" min="1">
@@ -407,12 +431,69 @@
     let allCategories = [];
     let selectedIds = new Set();
     let statsInterval = null;
+    let worldMap = null;
+    let markersLayer = null;
 
     // Thème
     if (localStorage.getItem('adminTheme') === 'dark') document.body.classList.add('dark');
     function toggleTheme() {
         document.body.classList.toggle('dark');
         localStorage.setItem('adminTheme', document.body.classList.contains('dark') ? 'dark' : 'light');
+    }
+
+    // 👇 INITIALISATION DE LA CARTE DU MONDE
+    function initMap() {
+        if (worldMap) return;
+        worldMap = L.map('worldMap', { worldCopyJump: true, minZoom: 2, maxZoom: 10, scrollWheelZoom: false }).setView([20, 0], 2);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap, © CARTO', maxZoom: 19
+        }).addTo(worldMap);
+        markersLayer = L.layerGroup().addTo(worldMap);
+    }
+
+    async function loadGeoLogs() {
+        try {
+            const res = await fetch('/api/admin/logs-geo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
+            if (!res.ok) return;
+            const points = await res.json();
+            if (!markersLayer) return;
+            markersLayer.clearLayers();
+            if (points.length === 0) {
+                $('mapInfo').textContent = 'Aucune position géolocalisée pour le moment (reconnecte-toi pour en ajouter).';
+                return;
+            }
+            const now = Date.now();
+            let total = 0;
+            points.forEach(p => {
+                total += p.count;
+                const active = (now - new Date(p.lastDate).getTime()) < 24 * 60 * 60 * 1000;
+                // Couleur : root = rose, actif < 24h = vert, sinon bleu
+                let color = '#2563eb';
+                if (p.users.includes('root')) color = '#ec4899';
+                else if (active) color = '#22c55e';
+                const icon = L.divIcon({
+                    className: 'custom-marker',
+                    html: `<div class="marker-pin" style="background:${color};">${p.count > 1 ? p.count : ''}</div>`,
+                    iconSize: [22, 22], iconAnchor: [11, 11]
+                });
+                const marker = L.marker([p.lat, p.lng], { icon }).addTo(markersLayer);
+                const usersStr = p.users.map(u => `<b>${u}</b>`).join(', ');
+                const dateLast = new Date(p.lastDate).toLocaleString('fr-FR');
+                const dateFirst = new Date(p.firstDate).toLocaleString('fr-FR');
+                const loc = [p.city, p.country].filter(Boolean).join(', ');
+                marker.bindPopup(`
+                    <div style="min-width:180px;">
+                        <div style="font-size:1rem; font-weight:700; margin-bottom:6px;">${loc || 'Lieu inconnu'}</div>
+                        <div style="font-size:0.8rem; color:#64748b; margin-bottom:8px;">IP : <code>${p.ip}</code></div>
+                        <div style="font-size:0.8rem; margin-bottom:4px;">👤 Admin(s) : ${usersStr}</div>
+                        <div style="font-size:0.8rem; margin-bottom:4px;">🔢 ${p.count} connexion(s)</div>
+                        <div style="font-size:0.75rem; color:#64748b; margin-top:8px;">Première : ${dateFirst}<br>Dernière : ${dateLast}</div>
+                    </div>
+                `);
+                marker.bindTooltip(`${p.city || p.country} — ${p.count} connexion(s)`, { direction: 'top', offset: [0, -10] });
+            });
+            $('mapInfo').textContent = `${points.length} IP unique(s) · ${total} connexion(s) géolocalisée(s)`;
+        } catch (e) { console.error('map error', e); }
     }
 
     window.onload = async () => {
@@ -451,9 +532,14 @@
         $('currentUser').textContent = username;
         $('catalogLink').href = `/catalog.html?token=${token}`;
         if (role === 'root') ['tabBtnHist','tabBtnLogs','tabBtnAdmins','tabBtnSystem'].forEach(id => $(id).classList.remove('hidden'));
-        updateStats(); loadCategories(); loadSongs(); loadRooms(); loadSongStats();
+        initMap();
+        updateStats(); loadCategories(); loadSongs(); loadRooms(); loadSongStats(); loadGeoLogs();
         if (statsInterval) clearInterval(statsInterval);
-        statsInterval = setInterval(() => { updateStats(); if ($('tab-rooms').classList.contains('active')) loadRooms(); }, 5000);
+        statsInterval = setInterval(() => {
+            updateStats();
+            if ($('tab-rooms').classList.contains('active')) loadRooms();
+            loadGeoLogs(); // 👈 rafraîchit aussi la carte
+        }, 5000);
     }
 
     function switchTab(id) {
@@ -471,7 +557,6 @@
         if (id === 'system') loadMaintenanceState();
     }
 
-    // --- STATS / SANTÉ ---
     async function updateStats() {
         try {
             const { ok, data: s } = await api('/api/admin/stats');
@@ -515,127 +600,63 @@
             $('covRAM').style.width = Math.min(100, s.memoryMB) + '%';
             $('covGemini').style.width = s.geminiKeyPresent ? '100%' : '0%';
 
-            // Mini bars
             const bars = $('catBars'); bars.innerHTML = '';
             const counts = Object.values(s.catCounts || {});
             const maxC = Math.max(...counts, 1);
             if (counts.length === 0) bars.innerHTML = '<div style="font-size:0.75rem; color:var(--text-dim); margin:auto;">Aucune donnée</div>';
             else counts.slice(0,12).forEach(c => { const b = document.createElement('div'); b.className = 'mini-bar'+(c===maxC?' dark':''); b.style.height = Math.max(8, Math.round(c/maxC*100))+'%'; b.title = c+' musique(s)'; bars.appendChild(b); });
 
-            // Alertes
             const alerts = $('alertsContainer'); alerts.innerHTML = '';
             (s.alerts || []).forEach(a => {
-                const div = document.createElement('div');
-                div.className = 'alert ' + a.level;
+                const div = document.createElement('div'); div.className = 'alert ' + a.level;
                 div.innerHTML = (a.level === 'error' ? '❌ ' : a.level === 'warn' ? '⚠️ ' : 'ℹ️ ') + a.msg;
                 alerts.appendChild(div);
             });
         } catch (e) {}
     }
-    function setGauge(id, pct) {
-        const el = $(id); const total = 172.8;
-        el.style.strokeDashoffset = total - (total * pct) / 100;
-        el.style.stroke = pct >= 80 ? '#22c55e' : (pct >= 50 ? '#f59e0b' : '#ef4444');
-    }
+    function setGauge(id, pct) { const el = $(id); const total = 172.8; el.style.strokeDashoffset = total - (total * pct) / 100; el.style.stroke = pct >= 80 ? '#22c55e' : (pct >= 50 ? '#f59e0b' : '#ef4444'); }
 
-    // --- CATÉGORIES ---
     async function loadCategories() {
         const res = await fetch('/api/categories'); allCategories = await res.json();
         const sel = $('songCategory'); sel.innerHTML = ''; allCategories.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); });
-        const fsel = $('filterCategory'); fsel.innerHTML = '<option value="">Toutes catégories</option>';
-        allCategories.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; fsel.appendChild(o); });
-        const bsel = $('bulkCategorySelect'); bsel.innerHTML = '<option value="">— Choisir un thème —</option>';
-        allCategories.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; bsel.appendChild(o); });
+        const fsel = $('filterCategory'); fsel.innerHTML = '<option value="">Toutes catégories</option>'; allCategories.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; fsel.appendChild(o); });
+        const bsel = $('bulkCategorySelect'); bsel.innerHTML = '<option value="">— Choisir un thème —</option>'; allCategories.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; bsel.appendChild(o); });
         const cont = $('catListContainer'); cont.innerHTML = '';
-        allCategories.forEach(c => {
-            const div = document.createElement('div'); div.className = 'list-item';
-            div.innerHTML = `<strong>${c.name}</strong>`;
-            const a = document.createElement('div'); a.className = 'action-btns';
-            const e = document.createElement('button'); e.className = 'btn-sm btn-warning'; e.textContent = '✏️'; e.onclick = () => renameCategory(c.name);
-            const d = document.createElement('button'); d.className = 'btn-sm btn-danger'; d.textContent = '🗑️'; d.onclick = () => deleteCategory(c.name);
-            a.appendChild(e); a.appendChild(d); div.appendChild(a); cont.appendChild(div);
-        });
+        allCategories.forEach(c => { const div = document.createElement('div'); div.className = 'list-item'; div.innerHTML = `<strong>${c.name}</strong>`; const a = document.createElement('div'); a.className = 'action-btns'; const e = document.createElement('button'); e.className = 'btn-sm btn-warning'; e.textContent = '✏️'; e.onclick = () => renameCategory(c.name); const d = document.createElement('button'); d.className = 'btn-sm btn-danger'; d.textContent = '🗑️'; d.onclick = () => deleteCategory(c.name); a.appendChild(e); a.appendChild(d); div.appendChild(a); cont.appendChild(div); });
     }
     async function addCategory() { const n = $('newCatName').value.trim(); if (!n) return; await api('/api/admin/add-category', { name: n }); $('newCatName').value=''; loadCategories(); }
     async function renameCategory(old) { const nn = prompt(`Nouveau nom :`, old); if (!nn || nn === old) return; await api('/api/admin/rename-category', { oldName: old, newName: nn }); loadCategories(); loadSongs(); }
     async function deleteCategory(name) { if (!confirm(`Supprimer "${name}" ?`)) return; await api('/api/admin/delete-category', { name }); loadCategories(); loadSongs(); }
 
-    // --- MUSIQUES ---
-    async function loadSongs() {
-        const { ok, data } = await api('/api/admin/list-songs'); if (!ok) return;
-        allSongs = data; renderSongs();
-    }
+    async function loadSongs() { const { ok, data } = await api('/api/admin/list-songs'); if (!ok) return; allSongs = data; renderSongs(); }
     function renderSongs() {
-        const q = $('searchInput').value.toLowerCase();
-        const catF = $('filterCategory').value;
-        const statF = $('filterStatus').value;
+        const q = $('searchInput').value.toLowerCase(); const catF = $('filterCategory').value; const statF = $('filterStatus').value;
         const container = $('songListContainer'); container.innerHTML = '';
-        const filtered = allSongs.filter(s => {
-            if (q && !(s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q))) return false;
-            const cats = Array.isArray(s.category) ? s.category : [s.category];
-            if (catF && !cats.includes(catF)) return false;
-            if (statF === 'nocat' && cats.filter(Boolean).length > 0) return false;
-            return true;
-        }).sort((a,b) => a.title.localeCompare(b.title));
-
+        const filtered = allSongs.filter(s => { if (q && !(s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q))) return false; const cats = Array.isArray(s.category) ? s.category : [s.category]; if (catF && !cats.includes(catF)) return false; if (statF === 'nocat' && cats.filter(Boolean).length > 0) return false; return true; }).sort((a,b) => a.title.localeCompare(b.title));
         if (filtered.length === 0) { container.innerHTML = '<p style="padding:20px; text-align:center; color:var(--text-dim);">Aucun résultat</p>'; return; }
-
         filtered.forEach(song => {
             const div = document.createElement('div'); div.className = 'list-item';
             const cats = Array.isArray(song.category) ? song.category.join(', ') : song.category;
             const checked = selectedIds.has(song._id) ? 'checked' : '';
-            div.innerHTML = `
-                <div style="display:flex; gap:10px; align-items:center; flex:1; min-width:0;">
-                    <input type="checkbox" ${checked} onchange="toggleSelect('${song._id}')" style="width:auto; margin:0;">
-                    <div style="min-width:0;">
-                        <div style="font-weight:600;">${song.title}</div>
-                        <div style="font-size:0.8rem; color:var(--text-dim);">${song.artist} <span style="color:var(--blue);">[${cats}]</span></div>
-                    </div>
-                </div>
-                <div class="action-btns">
-                    <button class="btn-sm btn-warning" onclick='editSong(${JSON.stringify(song).replace(/'/g, "&#39;")})'>✏️</button>
-                    <button class="btn-sm btn-danger" onclick="deleteSong('${song._id}')">🗑️</button>
-                </div>`;
+            div.innerHTML = `<div style="display:flex; gap:10px; align-items:center; flex:1; min-width:0;"><input type="checkbox" ${checked} onchange="toggleSelect('${song._id}')" style="width:auto; margin:0;"><div style="min-width:0;"><div style="font-weight:600;">${song.title}</div><div style="font-size:0.8rem; color:var(--text-dim);">${song.artist} <span style="color:var(--blue);">[${cats}]</span></div></div></div><div class="action-btns"><button class="btn-sm btn-warning" onclick='editSong(${JSON.stringify(song).replace(/'/g, "&#39;")})'>✏️</button><button class="btn-sm btn-danger" onclick="deleteSong('${song._id}')">🗑️</button></div>`;
             container.appendChild(div);
         });
         $('selectedCount').textContent = selectedIds.size + ' sélectionnée(s)';
     }
     function toggleSelect(id) { if (selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id); $('selectedCount').textContent = selectedIds.size + ' sélectionnée(s)'; }
     function toggleSelectAll() { const checked = $('selectAll').checked; if (checked) allSongs.forEach(s => selectedIds.add(s._id)); else selectedIds.clear(); renderSongs(); }
-
-    async function bulkDelete() {
-        if (selectedIds.size === 0) return alert('Aucune sélection');
-        if (!confirm(`Supprimer ${selectedIds.size} musique(s) ?`)) return;
-        await api('/api/admin/delete-songs-batch', { songIds: [...selectedIds] });
-        selectedIds.clear(); $('selectAll').checked = false; loadSongs();
-    }
-    async function bulkAddCategory() {
-        const cat = $('bulkCategorySelect').value;
-        if (!cat || selectedIds.size === 0) return alert('Sélection + thème requis');
-        await api('/api/admin/add-category-batch', { songIds: [...selectedIds], category: cat });
-        alert(`Thème ajouté à ${selectedIds.size} musique(s)`); loadSongs();
-    }
-    async function bulkVerifyLinks() {
-        const ids = selectedIds.size > 0 ? [...selectedIds] : allSongs.map(s => s._id);
-        if (ids.length === 0) return alert('Aucune musique');
-        alert(`Vérification de ${ids.length} lien(s)...`);
-        const { data } = await api('/api/admin/verify-links', { songIds: ids });
-        const broken = data.filter(r => !r.ok);
-        alert(broken.length === 0 ? `✅ Tous les ${data.length} liens sont OK !` : `⚠️ ${broken.length} lien(s) cassé(s) :\n` + broken.slice(0,10).map(b => `- ${b.title} - ${b.artist}`).join('\n'));
-    }
+    async function bulkDelete() { if (selectedIds.size === 0) return alert('Aucune sélection'); if (!confirm(`Supprimer ${selectedIds.size} musique(s) ?`)) return; await api('/api/admin/delete-songs-batch', { songIds: [...selectedIds] }); selectedIds.clear(); $('selectAll').checked = false; loadSongs(); }
+    async function bulkAddCategory() { const cat = $('bulkCategorySelect').value; if (!cat || selectedIds.size === 0) return alert('Sélection + thème requis'); await api('/api/admin/add-category-batch', { songIds: [...selectedIds], category: cat }); alert(`Thème ajouté à ${selectedIds.size} musique(s)`); loadSongs(); }
+    async function bulkVerifyLinks() { const ids = selectedIds.size > 0 ? [...selectedIds] : allSongs.map(s => s._id); if (ids.length === 0) return alert('Aucune musique'); alert(`Vérification de ${ids.length} lien(s)...`); const { data } = await api('/api/admin/verify-links', { songIds: ids }); const broken = data.filter(r => !r.ok); alert(broken.length === 0 ? `✅ Tous les ${data.length} liens sont OK !` : `⚠️ ${broken.length} lien(s) cassé(s) :\n` + broken.slice(0,10).map(b => `- ${b.title} - ${b.artist}`).join('\n')); }
 
     async function deleteSong(id) { if (!confirm('Supprimer ?')) return; await api('/api/admin/delete-song', { songId: id }); loadSongs(); }
     function editSong(song) {
-        editingSongId = song._id;
-        $('formTitle').textContent = 'Modifier la musique';
+        editingSongId = song._id; $('formTitle').textContent = 'Modifier la musique';
         $('songTitle').value = song.title; $('songArtist').value = song.artist;
         const sel = $('songCategory'); const cats = Array.isArray(song.category) ? song.category : [song.category];
         for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = cats.includes(sel.options[i].value);
-        $('songUrl').value = `https://youtube.com/watch?v=${song.youtubeId}`;
-        $('songStartAt').value = song.startAt;
-        $('submitSongBtn').textContent = 'Mettre à jour';
-        $('cancelEditBtn').classList.remove('hidden');
-        updatePreview();
+        $('songUrl').value = `https://youtube.com/watch?v=${song.youtubeId}`; $('songStartAt').value = song.startAt;
+        $('submitSongBtn').textContent = 'Mettre à jour'; $('cancelEditBtn').classList.remove('hidden'); updatePreview();
         document.querySelectorAll('.tab-btn').forEach(b => { if (b.textContent.includes('Ajouter')) b.click(); });
     }
     function cancelEdit() {
@@ -660,102 +681,51 @@
     }
     function setStartAt(v) { $('songStartAt').value = v; }
 
-    // --- AUTO-FILL + PREVIEW ---
     function updatePreview() {
-        const url = $('songUrl').value;
-        const match = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+        const url = $('songUrl').value; const match = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
         if (match && match[2].length === 11) {
-            $('previewContainer').style.display = 'flex';
-            const vid = match[2];
+            $('previewContainer').style.display = 'flex'; const vid = match[2];
             if (!previewPlayer) previewPlayer = new YT.Player('ytPreview', { height: '150', width: '200', videoId: vid });
             else previewPlayer.loadVideoById(vid);
-            // Cover preview via iTunes
             const t = $('songTitle').value, a = $('songArtist').value;
-            if (t && a) fetchCoverPreview(t, a, vid);
-            else $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`;
+            if (t && a) fetchCoverPreview(t, a, vid); else $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`;
         } else $('previewContainer').style.display = 'none';
     }
     async function fetchCoverPreview(title, artist, vid) {
-        try {
-            const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist+' '+title)}&entity=song&limit=1`);
-            const d = await r.json();
-            if (d.results && d.results.length) $('coverPreview').src = d.results[0].artworkUrl100.replace('100x100bb','300x300bb');
-            else $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`;
-        } catch(e) { $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; }
+        try { const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist+' '+title)}&entity=song&limit=1`); const d = await r.json(); if (d.results && d.results.length) $('coverPreview').src = d.results[0].artworkUrl100.replace('100x100bb','300x300bb'); else $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; }
+        catch(e) { $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; }
     }
     async function autoFillFromYouTube() {
-        const url = $('songUrl').value.trim();
-        if (!url) return alert('Colle un lien YouTube');
+        const url = $('songUrl').value.trim(); if (!url) return alert('Colle un lien YouTube');
         const btn = event.target; btn.disabled = true; btn.textContent = '⏳...';
         const { ok, data } = await api('/api/admin/youtube-info', { url });
         btn.disabled = false; btn.textContent = '✨ Auto-remplir';
         if (!ok) return alert('❌ ' + data.error);
-        $('songTitle').value = data.title; $('songArtist').value = data.artist;
-        $('coverPreview').src = data.thumbnail;
+        $('songTitle').value = data.title; $('songArtist').value = data.artist; $('coverPreview').src = data.thumbnail;
     }
     const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
 
-    // --- ROOMS ---
     async function loadRooms() {
         const { ok, data } = await api('/api/admin/live-rooms'); if (!ok) return;
         const cont = $('roomsContainer'); cont.innerHTML = '';
         if (data.length === 0) { cont.innerHTML = '<p style="padding:20px; text-align:center; color:var(--text-dim);">Aucune salle active</p>'; return; }
-        data.forEach(r => {
-            const div = document.createElement('div'); div.className = 'list-item';
-            div.innerHTML = `<div><strong>${r.id}</strong> <span style="color:var(--text-dim); font-size:0.8rem;">${r.categories} · ${r.mode}</span><br><span style="font-size:0.8rem;">👥 ${r.players} joueurs · 🎵 ${r.played}/${r.max}</span></div>
-                <button class="btn-sm btn-danger" onclick="closeRoom('${r.id}')">Fermer</button>`;
-            cont.appendChild(div);
-        });
+        data.forEach(r => { const div = document.createElement('div'); div.className = 'list-item'; div.innerHTML = `<div><strong>${r.id}</strong> <span style="color:var(--text-dim); font-size:0.8rem;">${r.categories} · ${r.mode}</span><br><span style="font-size:0.8rem;">👥 ${r.players} joueurs · 🎵 ${r.played}/${r.max}</span></div><button class="btn-sm btn-danger" onclick="closeRoom('${r.id}')">Fermer</button>`; cont.appendChild(div); });
     }
     async function closeRoom(id) { if (!confirm(`Fermer la salle ${id} ?`)) return; await api('/api/admin/close-room', { roomId: id }); loadRooms(); }
 
-    // --- STATS JEU ---
     async function loadSongStats() {
         const { ok, data } = await api('/api/admin/song-stats'); if (!ok) return;
         const tb = $('songStatsBody'); tb.innerHTML = '';
-        data.forEach(s => {
-            const rate = s.timesPlayed > 0 ? Math.round((s.timesSolved / s.timesPlayed) * 100) : 0;
-            const color = rate >= 70 ? 'var(--green)' : rate >= 30 ? 'var(--amber)' : 'var(--red)';
-            tb.innerHTML += `<tr><td>${s.title}</td><td>${s.artist}</td><td>${s.timesPlayed}</td><td>${s.timesSolved}</td><td style="color:${color}; font-weight:700;">${rate}%</td></tr>`;
-        });
+        data.forEach(s => { const rate = s.timesPlayed > 0 ? Math.round((s.timesSolved / s.timesPlayed) * 100) : 0; const color = rate >= 70 ? 'var(--green)' : rate >= 30 ? 'var(--amber)' : 'var(--red)'; tb.innerHTML += `<tr><td>${s.title}</td><td>${s.artist}</td><td>${s.timesPlayed}</td><td>${s.timesSolved}</td><td style="color:${color}; font-weight:700;">${rate}%</td></tr>`; });
     }
 
-    // --- IMPORT/EXPORT ---
-    async function exportData() {
-        const { ok, data } = await api('/api/admin/export-data'); if (!ok) return;
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `whathesong-export-${new Date().toISOString().slice(0,10)}.json`;
-        a.click();
-    }
-    async function importData() {
-        try {
-            const parsed = JSON.parse($('importText').value);
-            const { ok, data } = await api('/api/admin/import-data', parsed);
-            if (ok) { $('importMsg').textContent = `✅ ${data.addedSongs} ajoutées, ${data.skippedSongs} ignorées, ${data.addedCats} thèmes créés`; $('importMsg').className = 'msg success'; loadSongs(); loadCategories(); updateStats(); }
-            else { $('importMsg').textContent = '❌ ' + data.error; $('importMsg').className = 'msg error'; }
-        } catch (e) { $('importMsg').textContent = '❌ JSON invalide'; $('importMsg').className = 'msg error'; }
-    }
+    async function exportData() { const { ok, data } = await api('/api/admin/export-data'); if (!ok) return; const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `whathesong-export-${new Date().toISOString().slice(0,10)}.json`; a.click(); }
+    async function importData() { try { const parsed = JSON.parse($('importText').value); const { ok, data } = await api('/api/admin/import-data', parsed); if (ok) { $('importMsg').textContent = `✅ ${data.addedSongs} ajoutées, ${data.skippedSongs} ignorées, ${data.addedCats} thèmes créés`; $('importMsg').className = 'msg success'; loadSongs(); loadCategories(); updateStats(); } else { $('importMsg').textContent = '❌ ' + data.error; $('importMsg').className = 'msg error'; } } catch (e) { $('importMsg').textContent = '❌ JSON invalide'; $('importMsg').className = 'msg error'; } }
 
-    // --- HISTORIQUE / LOGS / AUDIT ---
-    async function loadHistory() {
-        const { ok, data } = await api('/api/admin/history'); if (!ok) return;
-        const tb = $('histTableBody'); tb.innerHTML = '';
-        data.forEach(h => tb.innerHTML += `<tr><td>${new Date(h.date).toLocaleString('fr-FR')}</td><td>${h.category}</td><td><strong>${h.winner}</strong></td><td>${h.scores[0]?.score || 0} pts</td></tr>`);
-    }
-    async function loadLogs() {
-        const { ok, data } = await api('/api/admin/logs'); if (!ok) return;
-        const tb = $('logsTableBody'); tb.innerHTML = '';
-        data.forEach(l => tb.innerHTML += `<tr><td>${new Date(l.date).toLocaleString('fr-FR')}</td><td><strong>${l.username}</strong></td><td>${l.ip}</td><td>${l.country}</td></tr>`);
-    }
-    async function loadAudit() {
-        const { ok, data } = await api('/api/admin/audit'); if (!ok) return;
-        const tb = $('auditTableBody'); tb.innerHTML = '';
-        data.forEach(a => tb.innerHTML += `<tr><td>${new Date(a.date).toLocaleString('fr-FR')}</td><td><strong>${a.username}</strong></td><td>${a.action}</td><td style="font-size:0.8rem;">${a.details}</td></tr>`);
-    }
+    async function loadHistory() { const { ok, data } = await api('/api/admin/history'); if (!ok) return; const tb = $('histTableBody'); tb.innerHTML = ''; data.forEach(h => tb.innerHTML += `<tr><td>${new Date(h.date).toLocaleString('fr-FR')}</td><td>${h.category}</td><td><strong>${h.winner}</strong></td><td>${h.scores[0]?.score || 0} pts</td></tr>`); }
+    async function loadLogs() { const { ok, data } = await api('/api/admin/logs'); if (!ok) return; const tb = $('logsTableBody'); tb.innerHTML = ''; data.forEach(l => tb.innerHTML += `<tr><td>${new Date(l.date).toLocaleString('fr-FR')}</td><td><strong>${l.username}</strong></td><td>${l.ip}</td><td>${l.country}</td><td>${l.city || '-'}</td></tr>`); }
+    async function loadAudit() { const { ok, data } = await api('/api/admin/audit'); if (!ok) return; const tb = $('auditTableBody'); tb.innerHTML = ''; data.forEach(a => tb.innerHTML += `<tr><td>${new Date(a.date).toLocaleString('fr-FR')}</td><td><strong>${a.username}</strong></td><td>${a.action}</td><td style="font-size:0.8rem;">${a.details}</td></tr>`); }
 
-    // --- ADMINS ---
     async function loadAdmins() {
         const { ok, data } = await api('/api/admin/list-admins'); if (!ok) return;
         const tb = $('adminsTableBody'); tb.innerHTML = '';
@@ -770,37 +740,12 @@
     }
     async function updatePassword(user) { const p = prompt(`Nouveau MDP pour ${user} :`); if (p) await api('/api/admin/update-password', { targetUsername: user, newPassword: p }); }
     async function deleteAdmin(user) { if (confirm(`Supprimer ${user} ?`)) { await api('/api/admin/delete-admin', { targetUsername: user }); loadAdmins(); } }
-    async function createAdmin() {
-        const u = $('newAdminUser').value, p = $('newAdminPass').value; if (!u || !p) return;
-        const { ok, data } = await api('/api/admin/create-user', { newUsername: u, newPassword: p });
-        if (ok) { $('newAdminUser').value=''; $('newAdminPass').value=''; loadAdmins(); } else alert(data.error);
-    }
+    async function createAdmin() { const u = $('newAdminUser').value, p = $('newAdminPass').value; if (!u || !p) return; const { ok, data } = await api('/api/admin/create-user', { newUsername: u, newPassword: p }); if (ok) { $('newAdminUser').value=''; $('newAdminPass').value=''; loadAdmins(); } else alert(data.error); }
 
-    // --- SYSTÈME ---
-    async function loadMaintenanceState() {
-        const { ok, data } = await api('/api/admin/stats');
-        if (ok) $('maintenanceBtn').textContent = data.maintenance ? '🟢 Désactiver la maintenance' : '🛠️ Activer la maintenance';
-    }
-    async function toggleMaintenance() {
-        const { ok, data } = await api('/api/admin/stats'); if (!ok) return;
-        const newVal = !data.maintenance;
-        if (!confirm(newVal ? 'Activer la maintenance ? Les joueurs ne pourront plus créer/rejoindre.' : 'Désactiver la maintenance ?')) return;
-        await api('/api/admin/maintenance', { enabled: newVal });
-        loadMaintenanceState();
-    }
-    async function changeMyPassword() {
-        const cur = $('myCurrentPass').value, nw = $('myNewPass').value;
-        const { ok, data } = await api('/api/admin/change-my-password', { currentPassword: cur, newPassword: nw });
-        if (ok) { $('myPassMsg').textContent = '✅ ' + data.message; $('myPassMsg').className = 'msg success'; $('myCurrentPass').value=''; $('myNewPass').value=''; }
-        else { $('myPassMsg').textContent = '❌ ' + data.error; $('myPassMsg').className = 'msg error'; }
-    }
-    async function purge(target) {
-        const days = parseInt($('purgeDays').value) || 90;
-        if (!confirm(`Purger ${target} de plus de ${days} jours ?`)) return;
-        const { ok, data } = await api('/api/admin/purge', { target, days });
-        if (ok) { $('purgeMsg').textContent = `✅ ${data.deleted} ligne(s) supprimée(s)`; $('purgeMsg').className = 'msg success'; }
-        else { $('purgeMsg').textContent = '❌ ' + data.error; $('purgeMsg').className = 'msg error'; }
-    }
+    async function loadMaintenanceState() { const { ok, data } = await api('/api/admin/stats'); if (ok) $('maintenanceBtn').textContent = data.maintenance ? '🟢 Désactiver la maintenance' : '🛠️ Activer la maintenance'; }
+    async function toggleMaintenance() { const { ok, data } = await api('/api/admin/stats'); if (!ok) return; const newVal = !data.maintenance; if (!confirm(newVal ? 'Activer la maintenance ?' : 'Désactiver la maintenance ?')) return; await api('/api/admin/maintenance', { enabled: newVal }); loadMaintenanceState(); }
+    async function changeMyPassword() { const cur = $('myCurrentPass').value, nw = $('myNewPass').value; const { ok, data } = await api('/api/admin/change-my-password', { currentPassword: cur, newPassword: nw }); if (ok) { $('myPassMsg').textContent = '✅ ' + data.message; $('myPassMsg').className = 'msg success'; $('myCurrentPass').value=''; $('myNewPass').value=''; } else { $('myPassMsg').textContent = '❌ ' + data.error; $('myPassMsg').className = 'msg error'; } }
+    async function purge(target) { const days = parseInt($('purgeDays').value) || 90; if (!confirm(`Purger ${target} de plus de ${days} jours ?`)) return; const { ok, data } = await api('/api/admin/purge', { target, days }); if (ok) { $('purgeMsg').textContent = `✅ ${data.deleted} ligne(s) supprimée(s)`; $('purgeMsg').className = 'msg success'; } else { $('purgeMsg').textContent = '❌ ' + data.error; $('purgeMsg').className = 'msg error'; } }
 </script>
 </body>
 </html>
