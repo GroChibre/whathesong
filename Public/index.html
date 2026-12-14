@@ -77,10 +77,24 @@
         .toast-text strong { color: #ec4899; }
         @keyframes slideUpToast { from { opacity: 0; transform: translateY(50px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes fadeOut { to { opacity: 0; visibility: hidden; } }
-        #endGameScreen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(11, 11, 19, 0.95); backdrop-filter: blur(10px); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; text-align: center; padding: 20px; }
+
+        /* ==== END GAME (2 colonnes) ==== */
+        #endGameScreen { position: fixed; inset: 0; background: rgba(11, 11, 19, 0.95); backdrop-filter: blur(10px); z-index: 1000; padding: 30px 20px; overflow-y: auto; display: flex; align-items: center; justify-content: center; }
+        .end-layout { display: flex; gap: 30px; width: 100%; max-width: 1200px; align-items: flex-start; justify-content: center; }
+        .end-left { flex: 0 0 380px; max-height: 85vh; overflow-y: auto; background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+        .end-left h3 { font-size: 0.95rem; color: var(--dim); text-transform: uppercase; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; letter-spacing: 0.5px; }
+        .played-songs-list { display: flex; flex-direction: column; gap: 8px; }
+        .played-song-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(0,0,0,0.35); border-radius: 10px; text-decoration: none; color: var(--text); transition: all 0.2s; border: 1px solid transparent; }
+        .played-song-item:hover { background: rgba(0,0,0,0.55); border-color: var(--primary); transform: translateX(4px); }
+        .played-song-cover { width: 64px; height: 42px; border-radius: 5px; object-fit: cover; flex-shrink: 0; background: rgba(255,255,255,0.05); }
+        .played-song-info { flex: 1; min-width: 0; }
+        .played-song-title { font-weight: 700; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .played-song-artist { font-size: 0.75rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .played-song-yt { font-size: 0.7rem; color: #ef4444; font-weight: 800; flex-shrink: 0; padding: 3px 6px; background: rgba(239,68,68,0.15); border-radius: 4px; }
+        .end-right { flex: 1; text-align: center; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
         .trophy { font-size: 6rem; animation: bounce 1s infinite alternate; margin-bottom: 20px; filter: drop-shadow(0 0 30px rgba(245, 158, 11, 0.6)); }
         @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
-        .confetti { position: fixed; width: 10px; height: 10px; opacity: 0; animation: fall 3s linear infinite; z-index: 1001; }
+        .confetti { position: fixed; width: 10px; height: 10px; opacity: 0; animation: fall 3s linear infinite; z-index: 1001; pointer-events: none; }
         @keyframes fall { 0% { transform: translateY(-100px) rotate(0deg); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg); opacity: 0; } }
         .podium { display: flex; gap: 20px; align-items: flex-end; justify-content: center; margin: 20px 0; }
         .podium-item { background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 12px; padding: 15px; text-align: center; min-width: 100px; }
@@ -88,11 +102,17 @@
         .podium-item .name { font-weight: 700; margin: 5px 0; }
         .podium-item .pts { color: var(--primary); font-weight: 800; }
         .podium-1 { transform: scale(1.1); border-color: #f59e0b; }
+
         .emoji-bar { display: flex; gap: 8px; justify-content: center; margin: 10px 0; flex-wrap: wrap; }
         .emoji-bar button { width: auto; padding: 8px 12px; font-size: 1.2rem; background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
         .floating-emoji { position: fixed; bottom: 20px; font-size: 2.5rem; z-index: 3000; pointer-events: none; animation: floatUp 2.5s ease-out forwards; }
         @keyframes floatUp { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { opacity: 1; transform: translateY(-50px) scale(1.2); } 100% { transform: translateY(-400px) scale(1); opacity: 0; } }
         @media (max-width: 800px) { .game-layout { flex-direction: column; } .sidebar { width: 100%; } }
+        @media (max-width: 900px) {
+            .end-layout { flex-direction: column-reverse; gap: 20px; align-items: stretch; }
+            .end-left { flex: 0 0 auto; width: 100%; max-height: 45vh; }
+            .trophy { font-size: 4rem; }
+        }
 
         /* ==== PACK D'EFFETS ==== */
         button { position: relative; overflow: hidden; }
@@ -262,14 +282,22 @@
 <div id="toastContainer"></div>
 
 <div id="endGameScreen" class="hidden">
-    <div class="trophy">🏆</div>
-    <h1 style="font-size: 2.5rem; margin-bottom: 10px; color: white;" id="winnerText"></h1>
-    <p style="font-size: 1.2rem; color: var(--dim);" id="winnerScore"></p>
-    <div id="podium" class="podium"></div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:10px;">
-        <button id="copyRecapBtn" style="max-width:260px; background: linear-gradient(135deg, #10b981, #34d399); padding: 14px 20px;">📋 Copier le récap</button>
-        <button id="playAgainBtn" style="max-width:260px; background: linear-gradient(135deg, #ec4899, #8b5cf6); padding: 14px 20px;">🔄 Rejouer</button>
-        <button id="quitBtn" class="btn-quit" style="max-width:260px; padding: 14px 20px;">🚪 Quitter</button>
+    <div class="end-layout">
+        <div class="end-left">
+            <h3>🎵 Musiques jouées</h3>
+            <div id="playedSongsList" class="played-songs-list"></div>
+        </div>
+        <div class="end-right">
+            <div class="trophy">🏆</div>
+            <h1 style="font-size: 2.5rem; margin-bottom: 10px; color: white;" id="winnerText"></h1>
+            <p style="font-size: 1.2rem; color: var(--dim);" id="winnerScore"></p>
+            <div id="podium" class="podium"></div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:10px;">
+                <button id="copyRecapBtn" style="max-width:260px; background: linear-gradient(135deg, #10b981, #34d399); padding: 14px 20px;">📋 Copier le récap</button>
+                <button id="playAgainBtn" style="max-width:260px; background: linear-gradient(135deg, #ec4899, #8b5cf6); padding: 14px 20px;">🔄 Rejouer</button>
+                <button id="quitBtn" class="btn-quit" style="max-width:260px; padding: 14px 20px;">🚪 Quitter</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -425,7 +453,6 @@
         $('loginScreen').classList.add('hidden'); $('gameScreen').classList.remove('hidden');
         if (hostMode) { $('revealBtn').classList.add('hidden'); $('volumeWrapper').classList.add('hidden'); }
 
-        // 🆕 Le bouton "Lancer la partie" n'apparaît que si la partie n'a pas encore commencé et qu'on n'est pas en mode host
         if (hostMode || gameStarted) {
             $('nextSongBtn').classList.add('hidden');
         } else {
@@ -482,7 +509,6 @@
         else { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount}`; }
         pulseEl($('songCounter'));
 
-        // 🆕 Le bouton "Lancer la partie" disparaît dès qu'une chanson démarre
         $('nextSongBtn').classList.add('hidden');
 
         $('revealCard').classList.add('hidden'); $('readyBtn').style.display='none';
@@ -619,9 +645,46 @@
         }, 1000);
     });
 
-    socket.on('gameOver', ({message, players, teamScores}) => {
+    // 🆕 GAME OVER AVEC LISTE DES MUSIQUES JOUÉES À GAUCHE
+    socket.on('gameOver', ({message, players, teamScores, playedSongs}) => {
         if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('gameScreen').classList.add('hidden'); $('endGameScreen').classList.remove('hidden');
+
+        // Liste des musiques jouées
+        const songList = $('playedSongsList');
+        songList.innerHTML = '';
+        if (Array.isArray(playedSongs) && playedSongs.length > 0) {
+            playedSongs.forEach(s => {
+                const a = document.createElement('a');
+                a.className = 'played-song-item';
+                a.href = `https://www.youtube.com/watch?v=${s.youtubeId}`;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                const img = document.createElement('img');
+                img.className = 'played-song-cover';
+                img.src = `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg`;
+                img.alt = '';
+                img.loading = 'lazy';
+                img.onerror = () => { img.style.display = 'none'; };
+                const info = document.createElement('div');
+                info.className = 'played-song-info';
+                const title = document.createElement('div');
+                title.className = 'played-song-title';
+                title.textContent = s.title;
+                const artist = document.createElement('div');
+                artist.className = 'played-song-artist';
+                artist.textContent = s.artist;
+                info.appendChild(title); info.appendChild(artist);
+                const yt = document.createElement('span');
+                yt.className = 'played-song-yt';
+                yt.textContent = '▶ YT';
+                a.appendChild(img); a.appendChild(info); a.appendChild(yt);
+                songList.appendChild(a);
+            });
+        } else {
+            songList.innerHTML = '<p style="text-align:center; color:var(--dim); font-size:0.85rem; padding: 20px 0;">Aucune musique jouée.</p>';
+        }
+
         document.querySelectorAll('.confetti').forEach(e=>e.remove());
         for(let i=0;i<50;i++){ let c=document.createElement('div'); c.className='confetti'; c.style.left=Math.random()*100+'vw'; c.style.animationDuration=(Math.random()*2+2)+'s'; c.style.background=['#6366f1','#ec4899','#10b981','#f59e0b'][Math.floor(Math.random()*4)]; $('endGameScreen').appendChild(c); }
         if(players.length>0){
