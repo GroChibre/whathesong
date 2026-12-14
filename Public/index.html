@@ -92,6 +92,34 @@
         .floating-emoji { position: fixed; bottom: 20px; font-size: 2.5rem; z-index: 3000; pointer-events: none; animation: floatUp 2.5s ease-out forwards; }
         @keyframes floatUp { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { opacity: 1; transform: translateY(-50px) scale(1.2); } 100% { transform: translateY(-400px) scale(1); opacity: 0; } }
         @media (max-width: 800px) { .game-layout { flex-direction: column; } .sidebar { width: 100%; } }
+
+        /* ==== PACK D'EFFETS WATHESONG ==== */
+        button { position: relative; overflow: hidden; }
+        .ripple { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.5); transform: scale(0); animation: rippleAnim 0.6s linear; pointer-events: none; }
+        @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
+        .score { display: inline-block; }
+        @keyframes scorePulse { 0% { transform: scale(1); color: var(--primary); } 40% { transform: scale(1.5); color: var(--success); text-shadow: 0 0 20px var(--success); } 100% { transform: scale(1); color: var(--primary); } }
+        .score-pulse { animation: scorePulse 0.7s ease-out; }
+        .flash-overlay { position: fixed; inset: 0; background: white; opacity: 0; z-index: 2500; pointer-events: none; animation: flashAnim 0.35s ease-out; }
+        @keyframes flashAnim { 0% { opacity: 0.45; } 100% { opacity: 0; } }
+        .burst-particle { position: fixed; width: 8px; height: 8px; border-radius: 50%; z-index: 2600; pointer-events: none; animation: burstAnim 0.8s ease-out forwards; }
+        @keyframes burstAnim { 0% { transform: translate(0,0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; } }
+        @keyframes glitchAnim { 0% { transform: translate(0); } 20% { transform: translate(-4px, 2px); filter: hue-rotate(90deg); } 40% { transform: translate(4px, -2px); filter: hue-rotate(-90deg); } 60% { transform: translate(-2px, 4px); } 80% { transform: translate(2px, -4px); } 100% { transform: translate(0); } }
+        .glitch { animation: glitchAnim 0.5s; }
+        @keyframes timerUrgent { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.8); } }
+        .timer-fill.urgent { animation: timerUrgent 0.5s infinite; transform-origin: bottom; }
+        @keyframes tickPulse { 0% { box-shadow: 0 0 0 rgba(239,68,68,0); } 50% { box-shadow: 0 0 20px rgba(239,68,68,0.7); } 100% { box-shadow: 0 0 0 rgba(239,68,68,0); } }
+        .timer-bar.urgent { animation: tickPulse 1s infinite; }
+        @keyframes bgShift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+        body { background-size: 200% 200% !important; animation: bgShift 18s ease-in-out infinite; }
+        @keyframes popBadge { 0% { transform: scale(1); } 50% { transform: scale(1.3); box-shadow: 0 0 20px var(--primary-glow); } 100% { transform: scale(1); } }
+        .badge-pop { animation: popBadge 0.5s ease-out; }
+        @keyframes readyBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+        .btn-ready { animation: readyBounce 1.2s ease-in-out infinite; }
+        @keyframes coverGlow { 0%, 100% { box-shadow: 0 10px 25px rgba(0,0,0,0.6); } 50% { box-shadow: 0 10px 40px var(--primary-glow); } }
+        .cover-glow { animation: coverGlow 2s ease-in-out infinite; }
+        @keyframes emojiWiggle { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+        .floating-emoji { animation: floatUp 2.5s ease-out forwards, emojiWiggle 0.4s infinite; }
     </style>
 </head>
 <body>
@@ -156,7 +184,7 @@
         <div class="game-layout">
             <div class="main-area">
                 <div id="topControls" class="top-controls hidden">
-                    <div class="timer-wrapper"><div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div></div>
+                    <div class="timer-wrapper"><div class="timer-bar" id="timerBar"><div class="timer-fill" id="timerFill"></div></div></div>
                     <div class="volume-wrapper" id="volumeWrapper">
                         <span class="volume-icon" id="volumeIcon">🔊</span>
                         <input type="range" id="volumeSlider" min="0" max="100" value="100">
@@ -230,12 +258,42 @@
 <script>
     const socket = io();
     const $ = id => document.getElementById(id);
+
+    /* ==== HELPERS D'EFFETS ==== */
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const rect = btn.getBoundingClientRect();
+        const ripple = document.createElement('span');
+        const size = Math.max(rect.width, rect.height);
+        ripple.className = 'ripple';
+        ripple.style.width = ripple.style.height = size + 'px';
+        ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
+        ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
+        btn.appendChild(ripple);
+        setTimeout(() => ripple.remove(), 600);
+    });
+    window.pulseEl = (el) => { if (!el) return; el.classList.remove('score-pulse'); void el.offsetWidth; el.classList.add('score-pulse'); };
+    window.flashScreen = () => { const f = document.createElement('div'); f.className = 'flash-overlay'; document.body.appendChild(f); setTimeout(() => f.remove(), 350); };
+    window.burstAt = (x, y, count = 18) => {
+        const colors = ['#6366f1','#ec4899','#10b981','#f59e0b','#f87171','#93c5fd'];
+        for (let i = 0; i < count; i++) {
+            const p = document.createElement('div'); p.className = 'burst-particle';
+            p.style.left = x + 'px'; p.style.top = y + 'px';
+            p.style.background = colors[Math.floor(Math.random() * colors.length)];
+            const angle = (Math.PI * 2 * i) / count, dist = 60 + Math.random() * 80;
+            p.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+            p.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+            document.body.appendChild(p); setTimeout(() => p.remove(), 800);
+        }
+    };
+    window.glitchEl = (el) => { if (!el) return; el.classList.add('glitch'); setTimeout(() => el.classList.remove('glitch'), 500); };
+
     let currentRoomId = null, playerName = '', ytPlayer = null, ytReady = false, pendingSong = null;
     let timerInterval = null, audioCtx = null, hintTimeout = null;
     let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
     let selectedCategories = [], currentHostMode = false, currentTeamMode = false, wakeLock = null;
 
-    // PWA + Wake Lock
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
     async function requestWakeLock() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {} }
 
@@ -261,7 +319,6 @@
     function initAudio(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume(); }
     function playSound(t){ if(!audioCtx) return; const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.connect(g); g.connect(audioCtx.destination); if(t==='success'){o.type='sine';o.frequency.setValueAtTime(400,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(800,audioCtx.currentTime+0.1);g.gain.setValueAtTime(0.5,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+0.3);o.start();o.stop(audioCtx.currentTime+0.3);} else if(t==='fail'){o.type='sawtooth';o.frequency.setValueAtTime(150,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(100,audioCtx.currentTime+0.2);g.gain.setValueAtTime(0.5,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+0.3);o.start();o.stop(audioCtx.currentTime+0.3);} else if(t==='tick'){o.type='square';o.frequency.setValueAtTime(800,audioCtx.currentTime);g.gain.setValueAtTime(0.1,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+0.05);o.start();o.stop(audioCtx.currentTime+0.05);} }
 
-    // Préremplir pseudo/avatar
     if (localStorage.getItem('bt_playerName')) $('playerName').value = localStorage.getItem('bt_playerName');
     if (localStorage.getItem('bt_avatar')) $('playerAvatar').value = localStorage.getItem('bt_avatar');
 
@@ -331,8 +388,15 @@
             btn.onclick=()=>{ navigator.clipboard.writeText(`${window.location.origin}/?room=${roomId}`); btn.textContent='✅ Copié'; setTimeout(()=>btn.textContent='🔗 Copier',2000); };
             $('roomInfo').appendChild(btn);
         }
-        // QR Code
         $('qrBtn').onclick = () => { const img=$('qrImg'); if(img.style.display==='none'){ img.src=`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`; img.style.display='block'; } else img.style.display='none'; };
+
+        // ✨ Effet "btn-ready" sur le bouton Valider
+        ['guessTitle','guessArtist'].forEach(id => {
+            $(id).addEventListener('input', () => {
+                const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim();
+                $('submitAnswerBtn').classList.toggle('btn-ready', !!ready);
+            });
+        });
     }
 
     function updatePlayerList(players, teamScores) {
@@ -359,7 +423,10 @@
         const {youtubeId, startAt, duration, currentCount, maxSongs} = data;
         if (maxSongs < 9999) { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount} / ${maxSongs}`; }
         else { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount}`; }
+        pulseEl($('songCounter')); // ✨ Pop du compteur
+
         $('revealCard').classList.add('hidden'); $('readyBtn').style.display='none';
+        $('revealCover').classList.remove('cover-glow'); // ✨ Reset glow
         $('answerZone').style.display='block'; $('songStatus').textContent='🎧 À vous de jouer !';
         $('guessTitle').value=''; $('guessArtist').value=''; $('guessTitle').disabled=false; $('guessArtist').disabled=false;
         $('submitAnswerBtn').disabled=false; $('submitAnswerBtn').textContent='✅ Valider'; $('submitAnswerBtn').className='';
@@ -367,8 +434,28 @@
         $('hintBtn').disabled=false; $('hintBtn').textContent='💡 Indice (1x)'; $('fiftyBtn').disabled=false;
         if (!currentHostMode) { $('revealBtn').classList.remove('hidden'); $('topControls').classList.remove('hidden'); }
         else { $('topControls').classList.remove('hidden'); $('topControls').querySelector('.volume-wrapper').classList.add('hidden'); }
+
+        // ✨ Reset du chrono urgent
+        $('timerFill').classList.remove('urgent');
+        if ($('timerBar')) $('timerBar').classList.remove('urgent');
+
         let timeLeft = duration; $('timerFill').style.width='100%'; $('timerFill').style.background='linear-gradient(90deg, var(--primary), #ec4899)';
-        timerInterval = setInterval(()=>{ timeLeft-=0.1; if(timeLeft<=0){ timeLeft=0; clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); } else { $('timerFill').style.width=(timeLeft/duration)*100+'%'; if(timeLeft<=5){ $('timerFill').style.background='var(--danger)'; if(Math.abs(timeLeft-Math.round(timeLeft))<0.05) playSound('tick'); } } },100);
+        timerInterval = setInterval(()=>{
+            timeLeft-=0.1;
+            if(timeLeft<=0){
+                timeLeft=0; clearInterval(timerInterval);
+                if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
+                socket.emit('revealAnswer', currentRoomId);
+            } else {
+                $('timerFill').style.width=(timeLeft/duration)*100+'%';
+                if(timeLeft<=5){
+                    $('timerFill').style.background='var(--danger)';
+                    $('timerFill').classList.add('urgent'); // ✨ Tremble
+                    if ($('timerBar')) $('timerBar').classList.add('urgent');
+                    if(Math.abs(timeLeft-Math.round(timeLeft))<0.05) playSound('tick');
+                }
+            }
+        },100);
         if (!currentHostMode) { ytPlayer.loadVideoById({videoId:youtubeId, startSeconds:startAt}); ytPlayer.setVolume(currentVolume); ytPlayer.playVideo(); }
     }
 
@@ -392,11 +479,36 @@
     });
 
     socket.on('answerResult', ({pointsGagnes,titleFound,artistFound,total,eliminated,speedBonus}) => {
-        if (pointsGagnes>0) playSound('success'); if (pointsGagnes<0||eliminated) playSound('fail');
-        if (eliminated) { $('guessTitle').disabled=true; $('guessArtist').disabled=true; $('submitAnswerBtn').disabled=true; $('songStatus').textContent='☠️ Éliminé pour cette manche !'; return; }
+        if (pointsGagnes>0) {
+            playSound('success');
+            // ✨ Pulse le score du joueur + explosion si 30 pts
+            const myLi = Array.from(document.querySelectorAll('#playerList li')).find(li => {
+                const firstSpan = li.querySelector('span');
+                return firstSpan && firstSpan.textContent.trim().endsWith(playerName);
+            });
+            if (myLi) {
+                const sc = myLi.querySelector('.score');
+                if (sc) pulseEl(sc);
+                if (total >= 30) {
+                    const r = myLi.getBoundingClientRect();
+                    burstAt(r.left + r.width / 2, r.top + r.height / 2, 24);
+                }
+            }
+        }
+        if (pointsGagnes<0||eliminated) playSound('fail');
+        if (eliminated) {
+            glitchEl($('answerZone')); // ✨ Glitch Mort Subite
+            $('guessTitle').disabled=true; $('guessArtist').disabled=true; $('submitAnswerBtn').disabled=true;
+            $('songStatus').textContent='☠️ Éliminé pour cette manche !';
+            return;
+        }
         if (titleFound) { $('guessTitle').disabled=true; $('guessTitle').value='✅ Trouvé'; }
         if (artistFound) { $('guessArtist').disabled=true; $('guessArtist').value='✅ Trouvé'; }
-        if (pointsGagnes>0) { $('submitAnswerBtn').className='btn-success'; $('submitAnswerBtn').textContent=`+${pointsGagnes} pts !${speedBonus>0?` (+${speedBonus} rapide)`:''}`; }
+        if (pointsGagnes>0) {
+            $('submitAnswerBtn').className='btn-success';
+            $('submitAnswerBtn').textContent=`+${pointsGagnes} pts !${speedBonus>0?` (+${speedBonus} rapide)`:''}`;
+            $('submitAnswerBtn').classList.remove('btn-ready');
+        }
         else if (pointsGagnes<0) { $('answerZone').classList.add('shake'); setTimeout(()=>$('answerZone').classList.remove('shake'),500); $('submitAnswerBtn').className='btn-danger'; $('submitAnswerBtn').textContent=`${pointsGagnes} pts...`; }
         else { $('answerZone').classList.add('shake'); setTimeout(()=>$('answerZone').classList.remove('shake'),500); $('submitAnswerBtn').className='btn-danger'; $('submitAnswerBtn').textContent='❌ Raté'; }
         setTimeout(()=>{ if(titleFound&&artistFound){ $('submitAnswerBtn').disabled=true; $('submitAnswerBtn').textContent='Parfait !'; } else { $('submitAnswerBtn').className=''; $('submitAnswerBtn').textContent='✅ Valider'; } },2000);
@@ -410,11 +522,14 @@
     socket.on('songRevealed', async ({song, players, teamScores}) => {
         clearInterval(timerInterval); if (ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
         $('answerZone').style.display='none'; $('topControls').classList.add('hidden'); $('revealBtn').classList.add('hidden');
-        $('revealCard').classList.remove('hidden'); $('revealCover').style.opacity='0.5';
+        $('revealCard').classList.remove('hidden');
+        flashScreen(); // ✨ Flash blanc
+        $('revealCover').style.opacity='0.5';
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
         updatePlayerList(players, teamScores);
         const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId);
         $('revealCover').src = coverUrl; $('revealCover').style.opacity='1';
+        $('revealCover').classList.add('cover-glow'); // ✨ Halo lumineux
         $('readyBtn').style.display='block'; $('readyBtn').disabled=false; $('readyBtn').textContent=`⏭️ Prêt pour la suite (0/${players.length})`;
     });
 
