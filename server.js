@@ -21,10 +21,7 @@ function rateLimit(key, max, windowMs) {
     b.count++;
     return b.count <= max;
 }
-setInterval(() => {
-    const now = Date.now();
-    for (const [k, b] of rateBuckets.entries()) if (now - b.start > 120000) rateBuckets.delete(k);
-}, 60000);
+setInterval(() => { const now = Date.now(); for (const [k, b] of rateBuckets.entries()) if (now - b.start > 120000) rateBuckets.delete(k); }, 60000);
 
 // --- FALLBACKS IA ---
 const FALLBACK_ROASTS = ["Franchement, il fallait le faire exprès ! 🤦‍♂️","Même mon grand-père aurait trouvé mieux ! 👴","C'était pas ça du tout, mais on apprécie l'effort ! 😂","Tu as confondu avec une autre chanson là, non ? 🤔","Aïe... ça pique un peu les oreilles ! 🙉","Le vrai titre était plus simple que ça... 😅","On dirait que tu as tapé au hasard ! 🎲"];
@@ -69,8 +66,19 @@ const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true
 const Admin = mongoose.model('Admin', AdminSchema);
 const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: '30d' } });
 const Session = mongoose.model('Session', SessionSchema);
-const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, date: { type: Date, default: Date.now } });
+
+// 👇 NOUVEAU : on stocke lat / lng / city dans les logs
+const LogSchema = new mongoose.Schema({ 
+    username: String, 
+    ip: String, 
+    country: String, 
+    city: String,
+    lat: Number,
+    lng: Number,
+    date: { type: Date, default: Date.now } 
+});
 const Log = mongoose.model('Log', LogSchema);
+
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
 const History = mongoose.model('History', HistorySchema);
 const AuditLogSchema = new mongoose.Schema({ username: String, action: String, details: String, date: { type: Date, default: Date.now } });
@@ -103,7 +111,6 @@ async function authenticate(req, res, next) {
 }
 function isRoot(req, res, next) { if (req.user.role !== 'root') return res.status(403).json({ error: 'Accès réservé au Root.' }); next(); }
 
-// Rate-limit login
 app.use('/api/admin/login', (req, res, next) => {
     const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
     if (!rateLimit('login:' + ip, 10, 60000)) return res.status(429).json({ error: 'Trop de tentatives. Réessaie dans 1 minute.' });
@@ -117,12 +124,22 @@ app.post('/api/admin/login', async (req, res) => {
     if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: 'Identifiants incorrects.' });
     let ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
     if (ip && ip.includes(',')) ip = ip.split(',')[0].trim();
-    let country = 'Inconnu';
-    try { if (ip && ip !== '::1' && ip !== '127.0.0.1') { const r = await fetch(`https://ipapi.co/${ip}/json/`); const d = await r.json(); country = d.country_name || 'Inconnu'; } } catch (e) {}
-    await Log.create({ username: user.username, ip, country });
+    let country = 'Inconnu', city = '', lat = null, lng = null;
+    try { 
+        if (ip && ip !== '::1' && ip !== '127.0.0.1') { 
+            const r = await fetch(`https://ipapi.co/${ip}/json/`); 
+            const d = await r.json(); 
+            country = d.country_name || 'Inconnu'; 
+            city = d.city || '';
+            lat = typeof d.latitude === 'number' ? d.latitude : null;
+            lng = typeof d.longitude === 'number' ? d.longitude : null;
+        } 
+    } catch (e) {}
+    // 👇 On stocke maintenant lat/lng/city
+    await Log.create({ username: user.username, ip, country, city, lat, lng });
     const token = crypto.randomBytes(16).toString('hex');
     await Session.create({ token, username: user.username, role: user.role });
-    await audit(user.username, 'LOGIN', `IP: ${ip} (${country})`);
+    await audit(user.username, 'LOGIN', `IP: ${ip} (${country}${city ? ' - ' + city : ''})`);
     res.json({ token, role: user.role, username: user.username });
 });
 
@@ -168,11 +185,33 @@ app.post('/api/admin/stats', authenticate, async (req, res) => {
     } catch (e) { res.status(500).json({ error: 'Erreur stats' }); }
 });
 
+// 👇 NOUVELLE ROUTE : LOGS GÉOLOCALISÉS GROUPÉS PAR IP
+app.post('/api/admin/logs-geo', authenticate, async (req, res) => {
+    try {
+        const logs = await Log.find({ lat: { $ne: null }, lng: { $ne: null } }).sort({ date: -1 });
+        const byIp = {};
+        for (const l of logs) {
+            if (typeof l.lat !== 'number' || typeof l.lng !== 'number') continue;
+            const key = l.ip;
+            if (!byIp[key]) {
+                byIp[key] = { ip: l.ip, country: l.country, city: l.city || '', lat: l.lat, lng: l.lng, count: 0, users: new Set(), lastDate: l.date, firstDate: l.date };
+            }
+            byIp[key].count++;
+            byIp[key].users.add(l.username);
+            if (l.date > byIp[key].lastDate) byIp[key].lastDate = l.date;
+            if (l.date < byIp[key].firstDate) byIp[key].firstDate = l.date;
+        }
+        const result = Object.values(byIp).map(x => ({
+            ip: x.ip, country: x.country, city: x.city, lat: x.lat, lng: x.lng, count: x.count,
+            users: Array.from(x.users), lastDate: x.lastDate, firstDate: x.firstDate
+        }));
+        res.json(result);
+    } catch (e) { res.status(500).json({ error: 'Erreur logs-geo' }); }
+});
+
 app.post('/api/admin/live-rooms', authenticate, async (req, res) => {
     const list = [];
-    rooms.forEach((room, id) => {
-        list.push({ id, players: room.players.size, categories: room.categories.join(' + '), mode: room.mode, played: room.playedCount, max: room.maxSongs === 9999 ? '∞' : room.maxSongs, hasSong: !!room.currentSong, hostMode: !!room.hostMode, teamMode: !!room.teamMode });
-    });
+    rooms.forEach((room, id) => { list.push({ id, players: room.players.size, categories: room.categories.join(' + '), mode: room.mode, played: room.playedCount, max: room.maxSongs === 9999 ? '∞' : room.maxSongs, hasSong: !!room.currentSong, hostMode: !!room.hostMode, teamMode: !!room.teamMode }); });
     res.json(list);
 });
 
@@ -316,19 +355,14 @@ function maskTitle(title) { return title.split('').map((c, i) => { if (c === ' '
 function emitPlayers(roomId) { io.to(roomId).emit('playerListUpdated', { players: getPlayersList(roomId), teamScores: getTeamScores(roomId) }); }
 
 async function endGame(roomId, message) {
-    const finalScores = getPlayersList(roomId);
-    const teamScores = getTeamScores(roomId);
-    const room = rooms.get(roomId);
+    const finalScores = getPlayersList(roomId); const teamScores = getTeamScores(roomId); const room = rooms.get(roomId);
     await History.create({ category: room ? room.categories.join(' + ') : 'Inconnu', winner: finalScores[0]?.name || 'Personne', scores: finalScores });
     io.to(roomId).emit('gameOver', { message, players: finalScores, teamScores });
 }
 
 async function launchNextSong(roomId, increment = true) {
-    const room = rooms.get(roomId);
-    if (!room) return;
-    if (room.launching) return;
-    room.launching = true;
-    room.skipPending = false;
+    const room = rooms.get(roomId); if (!room) return; if (room.launching) return;
+    room.launching = true; room.skipPending = false;
     try {
         if (room.players.size === 0) { io.to(roomId).emit('errorMsg', 'Aucun joueur connecté.'); return; }
         if (room.playedCount >= room.maxSongs) { await endGame(roomId, `Partie terminée ! Vous avez joué les ${room.maxSongs} musiques.`); return; }
@@ -336,11 +370,7 @@ async function launchNextSong(roomId, increment = true) {
         const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
         if (availableSongs.length === 0) { await endGame(roomId, `Plus de chansons disponibles dans ces thèmes !`); return; }
         const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
-        room.usedSongIds.add(song._id.toString());
-        room.currentSong = song;
-        room.playerProgress = {};
-        room.readyPlayers.clear();
-        room.songStartTime = Date.now();
+        room.usedSongIds.add(song._id.toString()); room.currentSong = song; room.playerProgress = {}; room.readyPlayers.clear(); room.songStartTime = Date.now();
         if (increment) room.playedCount++;
         await SongStat.findOneAndUpdate({ songId: song._id.toString() }, { $inc: { timesPlayed: 1 }, $setOnInsert: { title: song.title, artist: song.artist } }, { upsert: true });
         io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration, currentCount: room.playedCount, maxSongs: room.maxSongs, hostMode: !!room.hostMode });
@@ -403,8 +433,7 @@ io.on('connection', (socket) => {
   socket.on('startNewSong', async (roomId) => { await launchNextSong(roomId, true); });
 
   socket.on('submitAnswer', async ({ roomId, titleGuess, artistGuess }) => {
-    const room = rooms.get(roomId);
-    if (!room || !room.currentSong) return;
+    const room = rooms.get(roomId); if (!room || !room.currentSong) return;
     const player = room.players.get(socket.id); if (!player) return;
     let progress = room.playerProgress[socket.id] || { title: false, artist: false, total: 0, eliminated: false, fiftyUsed: false, hintUsed: false };
     if (progress.total >= 30 || progress.eliminated) return;
@@ -425,34 +454,23 @@ io.on('connection', (socket) => {
     }
     if (room.mode === 'subite' && pointsGagnes === 0 && (gTitle || gArtist)) { progress.eliminated = true; }
     let speedBonus = 0;
-    if (pointsGagnes > 0 && room.songStartTime) {
-        const timeElapsed = (Date.now() - room.songStartTime) / 1000;
-        if (timeElapsed <= 5) speedBonus = 5;
-        else if (timeElapsed <= 10) speedBonus = 3;
-        else if (timeElapsed <= 15) speedBonus = 1;
-        pointsGagnes += speedBonus;
-    }
+    if (pointsGagnes > 0 && room.songStartTime) { const timeElapsed = (Date.now() - room.songStartTime) / 1000; if (timeElapsed <= 5) speedBonus = 5; else if (timeElapsed <= 10) speedBonus = 3; else if (timeElapsed <= 15) speedBonus = 1; pointsGagnes += speedBonus; }
     if (pointsGagnes !== 0) { player.score += pointsGagnes; progress.total += pointsGagnes; room.playerProgress[socket.id] = progress; emitPlayers(roomId); }
     if (progress.total >= 30 && room.currentSong) { await SongStat.findOneAndUpdate({ songId: room.currentSong._id.toString() }, { $inc: { timesSolved: 1 } }, { upsert: true }); }
     socket.emit('answerResult', { pointsGagnes, titleFound: progress.title, artistFound: progress.artist, total: progress.total, eliminated: progress.eliminated, speedBonus });
-    if (pointsGagnes === 0 && (gTitle || gArtist)) {
-        generateRoast(gTitle || gArtist, room.currentSong.title, room.currentSong.artist).then(roast => { io.to(roomId).emit('aiRoast', { player: player.name, roast }); });
-    }
+    if (pointsGagnes === 0 && (gTitle || gArtist)) { generateRoast(gTitle || gArtist, room.currentSong.title, room.currentSong.artist).then(roast => { io.to(roomId).emit('aiRoast', { player: player.name, roast }); }); }
   });
 
   socket.on('useFifty', ({ roomId }) => {
-    const room = rooms.get(roomId);
-    if (!room || !room.currentSong) return;
+    const room = rooms.get(roomId); if (!room || !room.currentSong) return;
     let progress = room.playerProgress[socket.id] || { title: false, artist: false, total: 0, eliminated: false, fiftyUsed: false, hintUsed: false };
     if (progress.fiftyUsed) return socket.emit('errorMsg', '50/50 déjà utilisé pour cette chanson.');
-    progress.fiftyUsed = true;
-    room.playerProgress[socket.id] = progress;
+    progress.fiftyUsed = true; room.playerProgress[socket.id] = progress;
     socket.emit('fiftyResult', { masked: maskTitle(room.currentSong.title) });
   });
 
   socket.on('askHint', async (roomId) => {
-    const room = rooms.get(roomId);
-    if (!room || !room.currentSong) return socket.emit('hintReceived', { hint: "Erreur : Aucune musique." });
+    const room = rooms.get(roomId); if (!room || !room.currentSong) return socket.emit('hintReceived', { hint: "Erreur : Aucune musique." });
     const player = room.players.get(socket.id);
     let progress = room.playerProgress[socket.id] || { title: false, artist: false, total: 0, eliminated: false, fiftyUsed: false, hintUsed: false };
     if (progress.hintUsed) return socket.emit('hintReceived', { hint: "Tu as déjà utilisé ton indice pour cette chanson !" });
@@ -466,26 +484,18 @@ io.on('connection', (socket) => {
     const room = rooms.get(roomId); if (!room) return;
     room.readyPlayers.add(socket.id);
     io.to(roomId).emit('readyCount', { count: room.readyPlayers.size, total: room.players.size });
-    if (room.readyPlayers.size === room.players.size) {
-        io.to(roomId).emit('allReady');
-        room.readyPlayers.clear();
-        setTimeout(() => launchNextSong(roomId, true), 800);
-    }
+    if (room.readyPlayers.size === room.players.size) { io.to(roomId).emit('allReady'); room.readyPlayers.clear(); setTimeout(() => launchNextSong(roomId, true), 800); }
   });
 
   socket.on('revealAnswer', (roomId) => {
-    const room = rooms.get(roomId);
-    if (!room || !room.currentSong) return;
+    const room = rooms.get(roomId); if (!room || !room.currentSong) return;
     io.to(roomId).emit('songRevealed', { song: room.currentSong, players: getPlayersList(roomId), teamScores: getTeamScores(roomId) });
     room.currentSong = null;
   });
 
   socket.on('skipBlocked', (roomId) => {
-    const room = rooms.get(roomId);
-    if (!room || !room.currentSong || room.skipPending) return;
-    room.skipPending = true;
-    const title = room.currentSong.title;
-    room.currentSong = null;
+    const room = rooms.get(roomId); if (!room || !room.currentSong || room.skipPending) return;
+    room.skipPending = true; const title = room.currentSong.title; room.currentSong = null;
     io.to(roomId).emit('songBlocked', { title });
     setTimeout(() => { launchNextSong(roomId, false); }, 1500);
   });
