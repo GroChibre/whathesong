@@ -23,6 +23,7 @@
         button.btn-success { background: linear-gradient(135deg, #10b981, #34d399) !important; }
         button.btn-danger { background: linear-gradient(135deg, #ef4444, #f87171) !important; }
         button.btn-warning { background: linear-gradient(135deg, #f59e0b, #fbbf24) !important; }
+        button.btn-quit { background: linear-gradient(135deg, #64748b, #94a3b8) !important; }
         .create-zone { background: rgba(0,0,0,0.2); padding: 20px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; }
         .row-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .category-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
@@ -38,7 +39,7 @@
         .panel h3 { font-size: 0.9rem; color: var(--dim); text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
         #playerList { list-style: none; max-height: 220px; overflow-y: auto; }
         #playerList li { display: flex; justify-content: space-between; align-items: center; padding: 8px; background: rgba(255,255,255,0.03); border-radius: 8px; margin-bottom: 5px; font-size: 0.9rem; }
-        .score { font-weight: 800; color: var(--primary); }
+        .score { font-weight: 800; color: var(--primary); display: inline-block; }
         .team-badge { font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; margin-left: 6px; font-weight: 700; }
         .team-red { background: rgba(239,68,68,0.2); color: #f87171; }
         .team-blue { background: rgba(59,130,246,0.2); color: #93c5fd; }
@@ -93,11 +94,10 @@
         @keyframes floatUp { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { opacity: 1; transform: translateY(-50px) scale(1.2); } 100% { transform: translateY(-400px) scale(1); opacity: 0; } }
         @media (max-width: 800px) { .game-layout { flex-direction: column; } .sidebar { width: 100%; } }
 
-        /* ==== PACK D'EFFETS WATHESONG ==== */
+        /* ==== PACK D'EFFETS ==== */
         button { position: relative; overflow: hidden; }
         .ripple { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.5); transform: scale(0); animation: rippleAnim 0.6s linear; pointer-events: none; }
         @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
-        .score { display: inline-block; }
         @keyframes scorePulse { 0% { transform: scale(1); color: var(--primary); } 40% { transform: scale(1.5); color: var(--success); text-shadow: 0 0 20px var(--success); } 100% { transform: scale(1); color: var(--primary); } }
         .score-pulse { animation: scorePulse 0.7s ease-out; }
         .flash-overlay { position: fixed; inset: 0; background: white; opacity: 0; z-index: 2500; pointer-events: none; animation: flashAnim 0.35s ease-out; }
@@ -133,7 +133,12 @@
         <div class="row-inputs">
             <input type="text" id="playerName" placeholder="Ton pseudo" maxlength="15">
             <select id="playerAvatar">
-                <option value="🦊">🦊 Renard</option><option value="🐼">🐼 Panda</option><option value="👽">👽 Alien</option><option value="🤖">🤖 Robot</option><option value="👑">👑 Roi</option><option value="🔥">🔥 Feu</option>
+                <option value="🦊">🦊 Renard</option>
+                <option value="🐼">🐼 Panda</option>
+                <option value="👽">👽 Alien</option>
+                <option value="🤖">🤖 Robot</option>
+                <option value="👑">👑 Roi</option>
+                <option value="🔥">🔥 Feu</option>
             </select>
         </div>
         <div class="create-zone">
@@ -142,10 +147,16 @@
             <div id="categoryGrid" class="category-grid"></div>
             <div class="row-inputs">
                 <select id="setupSongCount">
-                    <option value="10">🎵 10 musiques</option><option value="20" selected>🎵 20 musiques</option><option value="30">🎵 30 musiques</option><option value="50">🎵 50 musiques</option><option value="0">🎵 Illimité</option>
+                    <option value="10">🎵 10 musiques</option>
+                    <option value="20" selected>🎵 20 musiques</option>
+                    <option value="30">🎵 30 musiques</option>
+                    <option value="50">🎵 50 musiques</option>
+                    <option value="0">🎵 Illimité</option>
                 </select>
                 <select id="setupDuration">
-                    <option value="10">⏱️ 10 sec</option><option value="20" selected>⏱️ 20 sec</option><option value="30">⏱️ 30 sec</option>
+                    <option value="10">⏱️ 10 sec</option>
+                    <option value="20" selected>⏱️ 20 sec</option>
+                    <option value="30">⏱️ 30 sec</option>
                 </select>
             </div>
             <select id="setupMode">
@@ -180,7 +191,7 @@
                 <img id="qrImg" style="display:none; width:70px; border-radius:6px;" alt="QR">
             </div>
         </div>
-        
+
         <div class="game-layout">
             <div class="main-area">
                 <div id="topControls" class="top-controls hidden">
@@ -193,14 +204,14 @@
 
                 <div id="songStatus" style="font-size: 1.2rem; font-weight: 600; margin: 20px 0;">Prêt ?</div>
                 <div id="player" style="display:none;"></div>
-                
+
                 <div id="revealCard" class="hidden" style="background: rgba(0,0,0,0.4); padding: 20px; border-radius: 16px; margin-bottom: 20px;">
                     <img id="revealCover" src="" class="cover-img" alt="Cover">
                     <div id="revealTitle" style="font-size: 1.4rem; font-weight: 800;"></div>
                     <div id="revealArtist" style="color: var(--primary);"></div>
                     <button id="readyBtn" class="btn-success" style="margin-top: 15px; display: none;">⏭️ Prêt pour la suite (0/0)</button>
                 </div>
-                
+
                 <div class="answer-zone" id="answerZone" style="display: none;">
                     <div id="hintDisplay"></div>
                     <input type="text" id="guessTitle" placeholder="Titre de la chanson ?">
@@ -211,7 +222,7 @@
                     </div>
                     <button id="submitAnswerBtn">✅ Valider</button>
                 </div>
-                
+
                 <div class="emoji-bar" id="emojiBar">
                     <button data-emoji="🔥">🔥</button><button data-emoji="😂">😂</button><button data-emoji="💀">💀</button><button data-emoji="👏">👏</button>
                 </div>
@@ -251,6 +262,7 @@
     <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:10px;">
         <button id="copyRecapBtn" style="max-width:260px; background: linear-gradient(135deg, #10b981, #34d399); padding: 14px 20px;">📋 Copier le récap</button>
         <button id="playAgainBtn" style="max-width:260px; background: linear-gradient(135deg, #ec4899, #8b5cf6); padding: 14px 20px;">🔄 Rejouer</button>
+        <button id="quitBtn" class="btn-quit" style="max-width:260px; padding: 14px 20px;">🚪 Quitter</button>
     </div>
 </div>
 
@@ -356,6 +368,27 @@
     };
     $('playAgainBtn').onclick = () => location.reload();
 
+    // 🚪 BOUTON QUITTER : retourne à l'accueil sans recharger et libère proprement la salle
+    $('quitBtn').onclick = () => {
+        if (currentRoomId) socket.emit('leaveRoom', currentRoomId);
+        $('endGameScreen').classList.add('hidden');
+        $('gameScreen').classList.add('hidden');
+        $('loginScreen').classList.remove('hidden');
+        $('errorMsg').textContent = '';
+        $('roomCodeInput').value = '';
+        $('chatMessages').innerHTML = '';
+        $('playerList').innerHTML = '';
+        $('teamScores').classList.add('hidden');
+        $('revealCard').classList.add('hidden');
+        $('answerZone').style.display = 'none';
+        $('topControls').classList.add('hidden');
+        $('songCounter').classList.add('hidden');
+        currentRoomId = null;
+        if (timerInterval) clearInterval(timerInterval);
+        if (ytPlayer && ytPlayer.pauseVideo) { try { ytPlayer.pauseVideo(); } catch(e) {} }
+        document.querySelectorAll('.confetti').forEach(e => e.remove());
+    };
+
     $('sendChatBtn').onclick = () => { const m=$('chatInput').value.trim(); if(m){ socket.emit('sendMessage',{roomId:currentRoomId,message:m}); $('chatInput').value=''; } };
     $('chatInput').addEventListener('keypress', e => { if(e.key==='Enter') $('sendChatBtn').click(); });
     socket.on('newMessage', ({name,avatar,message}) => {
@@ -390,7 +423,6 @@
         }
         $('qrBtn').onclick = () => { const img=$('qrImg'); if(img.style.display==='none'){ img.src=`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`; img.style.display='block'; } else img.style.display='none'; };
 
-        // ✨ Effet "btn-ready" sur le bouton Valider
         ['guessTitle','guessArtist'].forEach(id => {
             $(id).addEventListener('input', () => {
                 const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim();
@@ -423,10 +455,10 @@
         const {youtubeId, startAt, duration, currentCount, maxSongs} = data;
         if (maxSongs < 9999) { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount} / ${maxSongs}`; }
         else { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount}`; }
-        pulseEl($('songCounter')); // ✨ Pop du compteur
+        pulseEl($('songCounter'));
 
         $('revealCard').classList.add('hidden'); $('readyBtn').style.display='none';
-        $('revealCover').classList.remove('cover-glow'); // ✨ Reset glow
+        $('revealCover').classList.remove('cover-glow');
         $('answerZone').style.display='block'; $('songStatus').textContent='🎧 À vous de jouer !';
         $('guessTitle').value=''; $('guessArtist').value=''; $('guessTitle').disabled=false; $('guessArtist').disabled=false;
         $('submitAnswerBtn').disabled=false; $('submitAnswerBtn').textContent='✅ Valider'; $('submitAnswerBtn').className='';
@@ -435,7 +467,6 @@
         if (!currentHostMode) { $('revealBtn').classList.remove('hidden'); $('topControls').classList.remove('hidden'); }
         else { $('topControls').classList.remove('hidden'); $('topControls').querySelector('.volume-wrapper').classList.add('hidden'); }
 
-        // ✨ Reset du chrono urgent
         $('timerFill').classList.remove('urgent');
         if ($('timerBar')) $('timerBar').classList.remove('urgent');
 
@@ -450,7 +481,7 @@
                 $('timerFill').style.width=(timeLeft/duration)*100+'%';
                 if(timeLeft<=5){
                     $('timerFill').style.background='var(--danger)';
-                    $('timerFill').classList.add('urgent'); // ✨ Tremble
+                    $('timerFill').classList.add('urgent');
                     if ($('timerBar')) $('timerBar').classList.add('urgent');
                     if(Math.abs(timeLeft-Math.round(timeLeft))<0.05) playSound('tick');
                 }
@@ -481,7 +512,6 @@
     socket.on('answerResult', ({pointsGagnes,titleFound,artistFound,total,eliminated,speedBonus}) => {
         if (pointsGagnes>0) {
             playSound('success');
-            // ✨ Pulse le score du joueur + explosion si 30 pts
             const myLi = Array.from(document.querySelectorAll('#playerList li')).find(li => {
                 const firstSpan = li.querySelector('span');
                 return firstSpan && firstSpan.textContent.trim().endsWith(playerName);
@@ -497,7 +527,7 @@
         }
         if (pointsGagnes<0||eliminated) playSound('fail');
         if (eliminated) {
-            glitchEl($('answerZone')); // ✨ Glitch Mort Subite
+            glitchEl($('answerZone'));
             $('guessTitle').disabled=true; $('guessArtist').disabled=true; $('submitAnswerBtn').disabled=true;
             $('songStatus').textContent='☠️ Éliminé pour cette manche !';
             return;
@@ -523,13 +553,13 @@
         clearInterval(timerInterval); if (ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
         $('answerZone').style.display='none'; $('topControls').classList.add('hidden'); $('revealBtn').classList.add('hidden');
         $('revealCard').classList.remove('hidden');
-        flashScreen(); // ✨ Flash blanc
+        flashScreen();
         $('revealCover').style.opacity='0.5';
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
         updatePlayerList(players, teamScores);
         const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId);
         $('revealCover').src = coverUrl; $('revealCover').style.opacity='1';
-        $('revealCover').classList.add('cover-glow'); // ✨ Halo lumineux
+        $('revealCover').classList.add('cover-glow');
         $('readyBtn').style.display='block'; $('readyBtn').disabled=false; $('readyBtn').textContent=`⏭️ Prêt pour la suite (0/${players.length})`;
     });
 
