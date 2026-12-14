@@ -19,7 +19,8 @@
         .cover-img { width: 100px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--bg); }
         .song-title { font-weight: 600; font-size: 1.05rem; }
         .song-artist { color: var(--dim); font-size: 0.9rem; margin-top: 4px; }
-        .badge { background: var(--accent); color: white; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: bold; }
+        .badge { background: var(--accent); color: white; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: bold; display: inline-block; margin: 2px; }
+        .custom-badge { background: #ec4899; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: 800; margin-left: 6px; }
         #loading { text-align: center; color: var(--dim); padding: 40px; }
     </style>
 </head>
@@ -31,7 +32,7 @@
     </div>
     <div id="loading">Chargement...</div>
     <table id="songTable" class="hidden">
-        <thead><tr><th>Cover</th><th>Chanson</th><th>Catégorie</th></tr></thead>
+        <thead><tr><th>Cover</th><th>Chanson</th><th>Catégories</th></tr></thead>
         <tbody id="songTableBody"></tbody>
     </table>
 </div>
@@ -48,11 +49,15 @@
             const tbody = document.getElementById('songTableBody'); tbody.innerHTML = '';
             songs.sort((a, b) => (a.category||'').localeCompare(b.category||'') || a.title.localeCompare(b.title)).forEach(song => {
                 const tr = document.createElement('tr');
-                const thumbnailUrl = `https://img.youtube.com/vi/${song.youtubeId}/mqdefault.jpg`;
+                // 🆕 customCover prioritaire
+                const thumbnailUrl = song.customCover || `https://img.youtube.com/vi/${song.youtubeId}/mqdefault.jpg`;
+                const cats = Array.isArray(song.category) ? song.category : [song.category];
+                const badgesHtml = cats.map(c => `<span class="badge">${c}</span>`).join('');
+                const customBadge = song.customCover ? '<span class="custom-badge">🖼️ CUSTOM</span>' : '';
                 tr.innerHTML = `
-                    <td><img src="${thumbnailUrl}" class="cover-img"></td>
-                    <td><div class="song-title">${song.title}</div><div class="song-artist">${song.artist}</div></td>
-                    <td><span class="badge">${song.category}</span></td>
+                    <td><img src="${thumbnailUrl}" class="cover-img" onerror="this.src='https://img.youtube.com/vi/${song.youtubeId}/mqdefault.jpg'"></td>
+                    <td><div class="song-title">${song.title}${customBadge}</div><div class="song-artist">${song.artist}</div></td>
+                    <td>${badgesHtml}</td>
                 `;
                 tbody.appendChild(tr);
             });
