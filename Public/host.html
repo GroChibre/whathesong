@@ -43,7 +43,6 @@
         .secondary { background:rgba(255,255,255,0.08); }
         @media (max-width:900px){ .layout{flex-direction:column;} .right{width:100%;} }
 
-        /* ==== PACK D'EFFETS ==== */
         button { position: relative; overflow: hidden; }
         .ripple { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.5); transform: scale(0); animation: rippleAnim 0.6s linear; pointer-events: none; }
         @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
@@ -79,6 +78,13 @@
                 <select id="setupMode"><option value="normal">Normal</option><option value="subite">Mort Subite</option><option value="double">Quitte ou Double</option></select>
                 <select id="setupTeam"><option value="solo">Solo</option><option value="teams">👥 Équipes</option></select>
             </div>
+            <label style="font-size:0.85rem; color:var(--dim); margin-bottom:5px; display:block;">⏱️ Temps d'affichage du résultat</label>
+            <select id="setupResultDuration">
+                <option value="5" selected>5 secondes</option>
+                <option value="8">8 secondes</option>
+                <option value="12">12 secondes</option>
+                <option value="15">15 secondes</option>
+            </select>
             <button id="createHostBtn">📺 Créer la salle TV</button>
             <p id="setupMsg" style="color:var(--dim); text-align:center; font-size:0.85rem;"></p>
         </div>
@@ -108,9 +114,10 @@
                     <img id="revealCover" class="cover" alt="Cover">
                     <div class="title-reveal" id="revealTitle"></div>
                     <div class="artist-reveal" id="revealArtist"></div>
+                    <div id="countdownDisplay" style="margin-top:15px; padding:12px 20px; border-radius:12px; background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#10b981; font-weight:700; font-size:1.1rem;">⏭️ Prochaine musique dans 5s</div>
                 </div>
                 <div class="controls">
-                    <button id="startBtn">▶ Lancer la chanson</button>
+                    <button id="startBtn">▶ Lancer la partie</button>
                     <button id="revealBtn" class="secondary hidden">⏭️ Révéler</button>
                 </div>
                 <div id="player" style="display:none;"></div>
@@ -136,7 +143,6 @@
     const socket = io();
     const $ = id => document.getElementById(id);
 
-    /* ==== HELPERS D'EFFETS ==== */
     document.addEventListener('click', (e) => {
         const btn = e.target.closest('button');
         if (!btn) return;
@@ -154,6 +160,7 @@
     window.flashScreen = () => { const f = document.createElement('div'); f.className = 'flash-overlay'; document.body.appendChild(f); setTimeout(() => f.remove(), 350); };
 
     let currentRoomId = null, selectedCategories = [], ytPlayer = null, ytReady = false, timerInterval = null;
+    let revealCountdownInterval = null;
     let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
     let currentTeamMode = false;
 
@@ -176,7 +183,7 @@
     $('createHostBtn').onclick = () => {
         requestWakeLock();
         if (selectedCategories.length===0) return $('setupMsg').textContent='Choisis au moins un thème !';
-        socket.emit('createHostRoom', { categories:selectedCategories, duration:parseInt($('setupDuration').value), mode:$('setupMode').value, maxSongs:parseInt($('setupSongCount').value), teamMode:$('setupTeam').value==='teams' });
+        socket.emit('createHostRoom', { categories:selectedCategories, duration:parseInt($('setupDuration').value), mode:$('setupMode').value, maxSongs:parseInt($('setupSongCount').value), teamMode:$('setupTeam').value==='teams', resultDuration:parseInt($('setupResultDuration').value) });
     };
 
     socket.on('roomCreatedHost', ({roomId, categories, mode, maxSongs, teamMode}) => {
@@ -188,6 +195,10 @@
         $('qrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`;
         applyTheme(categories);
         currentTeamMode = !!teamMode;
+        // 🆕 Bouton visible au départ
+        $('startBtn').classList.remove('hidden');
+        $('startBtn').textContent = '▶ Lancer la partie';
+        $('startBtn').disabled = true; // activé quand un joueur rejoint
     });
 
     socket.on('playerListUpdated', data => updatePlayers(data.players, data.teamScores));
@@ -195,16 +206,19 @@
         $('playerList').innerHTML='';
         players.sort((a,b)=>b.score-a.score).forEach((p,i)=>{ const li=document.createElement('li'); const left=document.createElement('span'); left.textContent=`${i===0&&p.score>0?'🥇 ':''}${p.avatar||'👤'} ${p.name}`; if(p.team){ const tb=document.createElement('span'); tb.style.fontSize='0.7rem'; tb.style.marginLeft='6px'; tb.style.color=p.team==='red'?'#f87171':'#93c5fd'; tb.textContent=p.team==='red'?'ROUGE':'BLEU'; left.appendChild(tb); } const sc=document.createElement('span'); sc.className='score'; sc.textContent=`${p.score} pts`; li.appendChild(left); li.appendChild(sc); $('playerList').appendChild(li); });
         if(currentTeamMode && teamScores){ $('teamScores').style.display='flex'; $('teamScores').innerHTML=`<span style="color:#f87171;">🔴 ${teamScores.red}</span><span style="color:#93c5fd;">🔵 ${teamScores.blue}</span>`; } else $('teamScores').style.display='none';
-        $('startBtn').disabled = players.length === 0;
+        // n'active le bouton que si la partie n'a pas encore commencé
+        if (!$('startBtn').classList.contains('hidden')) $('startBtn').disabled = players.length === 0;
     }
 
     socket.on('newSong', ({youtubeId, startAt, duration, currentCount, maxSongs}) => {
         clearInterval(timerInterval);
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('revealCard').classList.add('hidden'); $('revealBtn').classList.remove('hidden');
+        // 🆕 Le bouton "Lancer la partie" disparaît dès que la partie démarre
+        $('startBtn').classList.add('hidden');
         $('status').textContent = `🎧 Musique ${currentCount}${maxSongs<9999?'/'+maxSongs:''} — À vous de jouer !`;
-        pulseEl($('status')); // ✨ Pop du statut
+        pulseEl($('status'));
 
-        // ✨ Reset chrono urgent
         $('timerFill').classList.remove('urgent');
         if ($('timerBar')) $('timerBar').classList.remove('urgent');
         $('revealCover').classList.remove('cover-glow');
@@ -217,7 +231,7 @@
                 $('timerFill').style.width=(timeLeft/duration)*100+'%';
                 if(timeLeft<=5){
                     $('timerFill').style.background='var(--danger)';
-                    $('timerFill').classList.add('urgent'); // ✨ Tremble
+                    $('timerFill').classList.add('urgent');
                     if ($('timerBar')) $('timerBar').classList.add('urgent');
                 }
             }
@@ -225,21 +239,39 @@
         if (ytReady) { ytPlayer.loadVideoById({videoId:youtubeId, startSeconds:startAt}); ytPlayer.setVolume(currentVolume); ytPlayer.playVideo(); }
     });
 
-    socket.on('songRevealed', async ({song}) => {
+    socket.on('songRevealed', async ({song, resultDuration}) => {
         clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo();
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('revealBtn').classList.add('hidden'); $('revealCard').classList.remove('hidden');
         $('status').textContent = 'La chanson était :';
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
-        flashScreen(); // ✨ Flash
+        flashScreen();
+        $('revealCover').src = '';
         try {
             const r=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(song.artist+' '+song.title)}&entity=song&limit=1`);
             const d=await r.json();
             $('revealCover').src = (d.results&&d.results.length) ? d.results[0].artworkUrl100.replace('100x100bb','600x600bb') : `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
         } catch(e){ $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; }
-        $('revealCover').classList.add('cover-glow'); // ✨ Halo
+        $('revealCover').onerror = () => { $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; $('revealCover').onerror = null; };
+        $('revealCover').classList.add('cover-glow');
+
+        const rd = resultDuration || 5;
+        let remaining = rd;
+        $('countdownDisplay').style.display = 'block';
+        $('countdownDisplay').textContent = `⏭️ Prochaine musique dans ${remaining}s`;
+
+        revealCountdownInterval = setInterval(() => {
+            remaining--;
+            if (remaining > 0) { $('countdownDisplay').textContent = `⏭️ Prochaine musique dans ${remaining}s`; pulseEl($('countdownDisplay')); }
+            else { clearInterval(revealCountdownInterval); revealCountdownInterval = null; $('countdownDisplay').textContent = `⏭️ Chargement...`; }
+        }, 1000);
     });
 
-    socket.on('gameOver', ({message, players}) => { clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo(); $('status').textContent = message; $('startBtn').disabled = true; $('revealBtn').classList.add('hidden'); });
+    socket.on('gameOver', ({message, players}) => {
+        clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo();
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
+        $('status').textContent = message; $('startBtn').classList.add('hidden'); $('revealBtn').classList.add('hidden');
+    });
 
     socket.on('emoji', ({name, avatar, emoji}) => {
         const el=document.createElement('div'); el.className='floating-emoji'; el.textContent=emoji;
