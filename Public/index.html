@@ -40,6 +40,8 @@
         #playerList { list-style: none; max-height: 220px; overflow-y: auto; }
         #playerList li { display: flex; justify-content: space-between; align-items: center; padding: 8px; background: rgba(255,255,255,0.03); border-radius: 8px; margin-bottom: 5px; font-size: 0.9rem; }
         .score { font-weight: 800; color: var(--primary); display: inline-block; }
+        .solved-check { margin-left: 4px; animation: checkPop 0.5s ease-out; }
+        @keyframes checkPop { 0% { transform: scale(0); } 60% { transform: scale(1.4); } 100% { transform: scale(1); } }
         .team-badge { font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; margin-left: 6px; font-weight: 700; }
         .team-red { background: rgba(239,68,68,0.2); color: #f87171; }
         .team-blue { background: rgba(59,130,246,0.2); color: #93c5fd; }
@@ -77,8 +79,6 @@
         .toast-text strong { color: #ec4899; }
         @keyframes slideUpToast { from { opacity: 0; transform: translateY(50px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes fadeOut { to { opacity: 0; visibility: hidden; } }
-
-        /* ==== END GAME (2 colonnes) ==== */
         #endGameScreen { position: fixed; inset: 0; background: rgba(11, 11, 19, 0.95); backdrop-filter: blur(10px); z-index: 1000; padding: 30px 20px; overflow-y: auto; display: flex; align-items: center; justify-content: center; }
         .end-layout { display: flex; gap: 30px; width: 100%; max-width: 1200px; align-items: flex-start; justify-content: center; }
         .end-left { flex: 0 0 380px; max-height: 85vh; overflow-y: auto; background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
@@ -102,19 +102,12 @@
         .podium-item .name { font-weight: 700; margin: 5px 0; }
         .podium-item .pts { color: var(--primary); font-weight: 800; }
         .podium-1 { transform: scale(1.1); border-color: #f59e0b; }
-
         .emoji-bar { display: flex; gap: 8px; justify-content: center; margin: 10px 0; flex-wrap: wrap; }
         .emoji-bar button { width: auto; padding: 8px 12px; font-size: 1.2rem; background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
         .floating-emoji { position: fixed; bottom: 20px; font-size: 2.5rem; z-index: 3000; pointer-events: none; animation: floatUp 2.5s ease-out forwards; }
         @keyframes floatUp { 0% { transform: translateY(0) scale(0.5); opacity: 0; } 20% { opacity: 1; transform: translateY(-50px) scale(1.2); } 100% { transform: translateY(-400px) scale(1); opacity: 0; } }
         @media (max-width: 800px) { .game-layout { flex-direction: column; } .sidebar { width: 100%; } }
-        @media (max-width: 900px) {
-            .end-layout { flex-direction: column-reverse; gap: 20px; align-items: stretch; }
-            .end-left { flex: 0 0 auto; width: 100%; max-height: 45vh; }
-            .trophy { font-size: 4rem; }
-        }
-
-        /* ==== PACK D'EFFETS ==== */
+        @media (max-width: 900px) { .end-layout { flex-direction: column-reverse; gap: 20px; align-items: stretch; } .end-left { flex: 0 0 auto; width: 100%; max-height: 45vh; } .trophy { font-size: 4rem; } }
         button { position: relative; overflow: hidden; }
         .ripple { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.5); transform: scale(0); animation: rippleAnim 0.6s linear; pointer-events: none; }
         @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
@@ -308,17 +301,12 @@
 
     /* ==== HELPERS D'EFFETS ==== */
     document.addEventListener('click', (e) => {
-        const btn = e.target.closest('button');
-        if (!btn) return;
+        const btn = e.target.closest('button'); if (!btn) return;
         const rect = btn.getBoundingClientRect();
-        const ripple = document.createElement('span');
-        const size = Math.max(rect.width, rect.height);
-        ripple.className = 'ripple';
-        ripple.style.width = ripple.style.height = size + 'px';
-        ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
-        ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
-        btn.appendChild(ripple);
-        setTimeout(() => ripple.remove(), 600);
+        const ripple = document.createElement('span'); const size = Math.max(rect.width, rect.height);
+        ripple.className = 'ripple'; ripple.style.width = ripple.style.height = size + 'px';
+        ripple.style.left = (e.clientX - rect.left - size / 2) + 'px'; ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
+        btn.appendChild(ripple); setTimeout(() => ripple.remove(), 600);
     });
     window.pulseEl = (el) => { if (!el) return; el.classList.remove('score-pulse'); void el.offsetWidth; el.classList.add('score-pulse'); };
     window.flashScreen = () => { const f = document.createElement('div'); f.className = 'flash-overlay'; document.body.appendChild(f); setTimeout(() => f.remove(), 350); };
@@ -329,8 +317,7 @@
             p.style.left = x + 'px'; p.style.top = y + 'px';
             p.style.background = colors[Math.floor(Math.random() * colors.length)];
             const angle = (Math.PI * 2 * i) / count, dist = 60 + Math.random() * 80;
-            p.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
-            p.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+            p.style.setProperty('--dx', Math.cos(angle) * dist + 'px'); p.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
             document.body.appendChild(p); setTimeout(() => p.remove(), 800);
         }
     };
@@ -406,18 +393,10 @@
 
     $('quitBtn').onclick = () => {
         if (currentRoomId) socket.emit('leaveRoom', currentRoomId);
-        $('endGameScreen').classList.add('hidden');
-        $('gameScreen').classList.add('hidden');
-        $('loginScreen').classList.remove('hidden');
-        $('errorMsg').textContent = '';
-        $('roomCodeInput').value = '';
-        $('chatMessages').innerHTML = '';
-        $('playerList').innerHTML = '';
-        $('teamScores').classList.add('hidden');
-        $('revealCard').classList.add('hidden');
-        $('answerZone').style.display = 'none';
-        $('topControls').classList.add('hidden');
-        $('songCounter').classList.add('hidden');
+        $('endGameScreen').classList.add('hidden'); $('gameScreen').classList.add('hidden'); $('loginScreen').classList.remove('hidden');
+        $('errorMsg').textContent = ''; $('roomCodeInput').value = ''; $('chatMessages').innerHTML = ''; $('playerList').innerHTML = '';
+        $('teamScores').classList.add('hidden'); $('revealCard').classList.add('hidden'); $('answerZone').style.display = 'none';
+        $('topControls').classList.add('hidden'); $('songCounter').classList.add('hidden');
         currentRoomId = null;
         if (timerInterval) clearInterval(timerInterval);
         if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
@@ -452,36 +431,26 @@
         updatePlayerList(players, teamScores);
         $('loginScreen').classList.add('hidden'); $('gameScreen').classList.remove('hidden');
         if (hostMode) { $('revealBtn').classList.add('hidden'); $('volumeWrapper').classList.add('hidden'); }
-
-        if (hostMode || gameStarted) {
-            $('nextSongBtn').classList.add('hidden');
-        } else {
-            $('nextSongBtn').classList.remove('hidden');
-            $('nextSongBtn').textContent = '▶ Lancer la partie';
-        }
-
+        if (hostMode || gameStarted) { $('nextSongBtn').classList.add('hidden'); }
+        else { $('nextSongBtn').classList.remove('hidden'); $('nextSongBtn').textContent = '▶ Lancer la partie'; }
         if(!document.getElementById('copyLinkBtn')) {
             const btn=document.createElement('button'); btn.id='copyLinkBtn'; btn.textContent='🔗 Copier'; btn.className='secondary'; btn.style="padding:6px 10px; font-size:0.75rem; width:auto; margin:0;";
             btn.onclick=()=>{ navigator.clipboard.writeText(`${window.location.origin}/?room=${roomId}`); btn.textContent='✅ Copié'; setTimeout(()=>btn.textContent='🔗 Copier',2000); };
             $('roomInfo').appendChild(btn);
         }
         $('qrBtn').onclick = () => { const img=$('qrImg'); if(img.style.display==='none'){ img.src=`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`; img.style.display='block'; } else img.style.display='none'; };
-
         ['guessTitle','guessArtist'].forEach(id => {
             $(id).addEventListener('input', () => {
                 const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim();
                 $('submitAnswerBtn').classList.toggle('btn-ready', !!ready);
             });
             $(id).addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    const hasContent = $('guessTitle').value.trim() || $('guessArtist').value.trim();
-                    if (hasContent && !$('submitAnswerBtn').disabled) $('submitAnswerBtn').click();
-                }
+                if (e.key === 'Enter') { e.preventDefault(); const hasContent = $('guessTitle').value.trim() || $('guessArtist').value.trim(); if (hasContent && !$('submitAnswerBtn').disabled) $('submitAnswerBtn').click(); }
             });
         });
     }
 
+    // 🆕 updatePlayerList avec checkmark ✅ si p.solved
     function updatePlayerList(players, teamScores) {
         $('playerList').innerHTML = '';
         players.sort((a,b)=>b.score-a.score).forEach((p,i)=>{
@@ -489,6 +458,13 @@
             const left=document.createElement('span');
             const medal = i===0&&p.score>0?'🥇':i===1&&p.score>0?'🥈':'';
             left.textContent = `${medal} ${p.avatar||'👤'} ${p.name}`;
+            if (p.solved) {
+                const ck = document.createElement('span');
+                ck.className = 'solved-check';
+                ck.textContent = '✅';
+                ck.title = 'Titre + Artiste trouvés !';
+                left.appendChild(ck);
+            }
             if (p.team) { const tb=document.createElement('span'); tb.className='team-badge '+(p.team==='red'?'team-red':'team-blue'); tb.textContent = p.team==='red'?'ROUGE':'BLEU'; left.appendChild(tb); }
             const sc=document.createElement('span'); sc.className='score'; sc.textContent=`${p.score} pts`;
             li.appendChild(left); li.appendChild(sc); $('playerList').appendChild(li);
@@ -508,9 +484,7 @@
         if (maxSongs < 9999) { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount} / ${maxSongs}`; }
         else { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount}`; }
         pulseEl($('songCounter'));
-
         $('nextSongBtn').classList.add('hidden');
-
         $('revealCard').classList.add('hidden'); $('readyBtn').style.display='none';
         $('revealCover').classList.remove('cover-glow');
         $('answerZone').style.display='block'; $('songStatus').textContent='🎧 À vous de jouer !';
@@ -518,26 +492,19 @@
         $('submitAnswerBtn').disabled=false; $('submitAnswerBtn').textContent='✅ Valider'; $('submitAnswerBtn').className='';
         $('hintDisplay').style.display='none'; $('hintDisplay').textContent='';
         $('hintBtn').disabled=false; $('hintBtn').textContent='💡 Indice (1x)'; $('fiftyBtn').disabled=false;
-
         $('revealBtn').classList.add('hidden');
         $('topControls').classList.remove('hidden');
         if (currentHostMode) $('topControls').querySelector('.volume-wrapper').classList.add('hidden');
-
         $('timerFill').classList.remove('urgent');
         if ($('timerBar')) $('timerBar').classList.remove('urgent');
-
         let timeLeft = duration; $('timerFill').style.width='100%'; $('timerFill').style.background='linear-gradient(90deg, var(--primary), #ec4899)';
         timerInterval = setInterval(()=>{
             timeLeft-=0.1;
-            if(timeLeft<=0){
-                timeLeft=0; clearInterval(timerInterval);
-                if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
-                socket.emit('revealAnswer', currentRoomId);
-            } else {
+            if(timeLeft<=0){ timeLeft=0; clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); }
+            else {
                 $('timerFill').style.width=(timeLeft/duration)*100+'%';
                 if(timeLeft<=5){
-                    $('timerFill').style.background='var(--danger)';
-                    $('timerFill').classList.add('urgent');
+                    $('timerFill').style.background='var(--danger)'; $('timerFill').classList.add('urgent');
                     if ($('timerBar')) $('timerBar').classList.add('urgent');
                     if(Math.abs(timeLeft-Math.round(timeLeft))<0.05) playSound('tick');
                 }
@@ -628,7 +595,8 @@
         $('revealCover').classList.remove('cover-glow');
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
         updatePlayerList(players, teamScores);
-        const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId);
+        // 🆕 cover custom prioritaire
+        const coverUrl = song.customCover ? song.customCover : await getAlbumCover(song.title, song.artist, song.youtubeId);
         $('revealCover').onerror = () => { $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; $('revealCover').onerror = null; };
         $('revealCover').src = coverUrl;
         $('revealCover').classList.add('cover-glow');
@@ -637,7 +605,6 @@
         let remaining = rd;
         $('readyBtn').style.display = 'block';
         $('readyBtn').textContent = `⏭️ Prochaine musique dans ${remaining}s`;
-
         revealCountdownInterval = setInterval(() => {
             remaining--;
             if (remaining > 0) { $('readyBtn').textContent = `⏭️ Prochaine musique dans ${remaining}s`; pulseEl($('readyBtn')); }
@@ -645,12 +612,10 @@
         }, 1000);
     });
 
-    // 🆕 GAME OVER AVEC LISTE DES MUSIQUES JOUÉES À GAUCHE
     socket.on('gameOver', ({message, players, teamScores, playedSongs}) => {
         if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('gameScreen').classList.add('hidden'); $('endGameScreen').classList.remove('hidden');
 
-        // Liste des musiques jouées
         const songList = $('playedSongsList');
         songList.innerHTML = '';
         if (Array.isArray(playedSongs) && playedSongs.length > 0) {
@@ -658,26 +623,18 @@
                 const a = document.createElement('a');
                 a.className = 'played-song-item';
                 a.href = `https://www.youtube.com/watch?v=${s.youtubeId}`;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
+                a.target = '_blank'; a.rel = 'noopener noreferrer';
                 const img = document.createElement('img');
                 img.className = 'played-song-cover';
-                img.src = `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg`;
-                img.alt = '';
-                img.loading = 'lazy';
-                img.onerror = () => { img.style.display = 'none'; };
-                const info = document.createElement('div');
-                info.className = 'played-song-info';
-                const title = document.createElement('div');
-                title.className = 'played-song-title';
-                title.textContent = s.title;
-                const artist = document.createElement('div');
-                artist.className = 'played-song-artist';
-                artist.textContent = s.artist;
+                // 🆕 customCover prioritaire
+                img.src = s.customCover || `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg`;
+                img.alt = ''; img.loading = 'lazy';
+                img.onerror = () => { img.src = `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg`; };
+                const info = document.createElement('div'); info.className = 'played-song-info';
+                const title = document.createElement('div'); title.className = 'played-song-title'; title.textContent = s.title;
+                const artist = document.createElement('div'); artist.className = 'played-song-artist'; artist.textContent = s.artist;
                 info.appendChild(title); info.appendChild(artist);
-                const yt = document.createElement('span');
-                yt.className = 'played-song-yt';
-                yt.textContent = '▶ YT';
+                const yt = document.createElement('span'); yt.className = 'played-song-yt'; yt.textContent = '▶ YT';
                 a.appendChild(img); a.appendChild(info); a.appendChild(yt);
                 songList.appendChild(a);
             });
@@ -706,9 +663,7 @@
     $('nextSongBtn').onclick = () => {
         if(!ytReady && !currentHostMode) return $('songStatus').textContent='Lecteur en cours de chargement...';
         socket.emit('startNewSong', currentRoomId);
-        $('revealCard').classList.add('hidden');
-        $('revealBtn').classList.add('hidden');
-        $('topControls').classList.add('hidden');
+        $('revealCard').classList.add('hidden'); $('revealBtn').classList.add('hidden'); $('topControls').classList.add('hidden');
     };
     $('revealBtn').onclick = () => { clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); };
     $('submitAnswerBtn').onclick = () => { const t=$('guessTitle').value==='✅ Trouvé'?'':$('guessTitle').value; const a=$('guessArtist').value==='✅ Trouvé'?'':$('guessArtist').value; if(t||a) socket.emit('submitAnswer',{roomId:currentRoomId,titleGuess:t,artistGuess:a}); };
