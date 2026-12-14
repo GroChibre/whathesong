@@ -168,6 +168,13 @@
                 <option value="solo">Solo</option>
                 <option value="teams">👥 Équipes (Rouge vs Bleu)</option>
             </select>
+            <label style="font-size:0.8rem; color:var(--dim); margin-bottom:5px; display:block;">⏱️ Temps d'affichage du résultat</label>
+            <select id="setupResultDuration">
+                <option value="5" selected>5 secondes</option>
+                <option value="8">8 secondes</option>
+                <option value="12">12 secondes</option>
+                <option value="15">15 secondes</option>
+            </select>
             <button id="createRoomBtn" style="margin-top:10px;">Créer la salle</button>
             <a href="/host.html" style="display:block; text-align:center; color:var(--dim); font-size:0.8rem; margin-top:10px; text-decoration:underline;">📺 Ouvrir le mode TV / Hôte</a>
         </div>
@@ -209,7 +216,7 @@
                     <img id="revealCover" src="" class="cover-img" alt="Cover">
                     <div id="revealTitle" style="font-size: 1.4rem; font-weight: 800;"></div>
                     <div id="revealArtist" style="color: var(--primary);"></div>
-                    <button id="readyBtn" class="btn-success" style="margin-top: 15px; display: none;">⏭️ Prêt pour la suite (0/0)</button>
+                    <div id="readyBtn" style="margin-top: 15px; display: none; padding: 12px 20px; border-radius: 12px; background: rgba(16,185,129,0.15); border: 1px solid var(--success); color: var(--success); font-weight: 700; text-align: center;">⏭️ Prochaine musique dans 5s</div>
                 </div>
 
                 <div class="answer-zone" id="answerZone" style="display: none;">
@@ -303,6 +310,7 @@
 
     let currentRoomId = null, playerName = '', ytPlayer = null, ytReady = false, pendingSong = null;
     let timerInterval = null, audioCtx = null, hintTimeout = null;
+    let revealCountdownInterval = null;
     let currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
     let selectedCategories = [], currentHostMode = false, currentTeamMode = false, wakeLock = null;
 
@@ -357,7 +365,7 @@
         if (!playerName) return $('errorMsg').textContent = 'Choisis un pseudo.';
         if (selectedCategories.length === 0) return $('errorMsg').textContent = 'Choisis au moins un thème !';
         localStorage.setItem('bt_playerName', playerName); localStorage.setItem('bt_avatar', $('playerAvatar').value);
-        socket.emit('createRoom', { playerName, avatar: $('playerAvatar').value, categories: selectedCategories, duration: parseInt($('setupDuration').value), mode: $('setupMode').value, maxSongs: parseInt($('setupSongCount').value), teamMode: $('setupTeam').value === 'teams' });
+        socket.emit('createRoom', { playerName, avatar: $('playerAvatar').value, categories: selectedCategories, duration: parseInt($('setupDuration').value), mode: $('setupMode').value, maxSongs: parseInt($('setupSongCount').value), teamMode: $('setupTeam').value === 'teams', resultDuration: parseInt($('setupResultDuration').value) });
     };
     $('joinRoomBtn').onclick = () => {
         initAudio(); requestWakeLock();
@@ -368,7 +376,6 @@
     };
     $('playAgainBtn').onclick = () => location.reload();
 
-    // 🚪 BOUTON QUITTER : retourne à l'accueil sans recharger et libère proprement la salle
     $('quitBtn').onclick = () => {
         if (currentRoomId) socket.emit('leaveRoom', currentRoomId);
         $('endGameScreen').classList.add('hidden');
@@ -385,6 +392,7 @@
         $('songCounter').classList.add('hidden');
         currentRoomId = null;
         if (timerInterval) clearInterval(timerInterval);
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         if (ytPlayer && ytPlayer.pauseVideo) { try { ytPlayer.pauseVideo(); } catch(e) {} }
         document.querySelectorAll('.confetti').forEach(e => e.remove());
     };
@@ -423,7 +431,6 @@
         }
         $('qrBtn').onclick = () => { const img=$('qrImg'); if(img.style.display==='none'){ img.src=`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`; img.style.display='block'; } else img.style.display='none'; };
 
-        // ⌨️ Entrée pour valider + effet btn-ready
         ['guessTitle','guessArtist'].forEach(id => {
             $(id).addEventListener('input', () => {
                 const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim();
@@ -460,6 +467,7 @@
 
     function playSongNow(data) {
         clearInterval(timerInterval); if(hintTimeout) clearTimeout(hintTimeout);
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         const {youtubeId, startAt, duration, currentCount, maxSongs} = data;
         if (maxSongs < 9999) { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount} / ${maxSongs}`; }
         else { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount}`; }
@@ -473,7 +481,6 @@
         $('hintDisplay').style.display='none'; $('hintDisplay').textContent='';
         $('hintBtn').disabled=false; $('hintBtn').textContent='💡 Indice (1x)'; $('fiftyBtn').disabled=false;
 
-        // 🚫 Bouton Passer/Révéler toujours caché (c'est le chrono qui gère le passage)
         $('revealBtn').classList.add('hidden');
         $('topControls').classList.remove('hidden');
         if (currentHostMode) $('topControls').querySelector('.volume-wrapper').classList.add('hidden');
@@ -555,14 +562,12 @@
         setTimeout(()=>{ if(titleFound&&artistFound){ $('submitAnswerBtn').disabled=true; $('submitAnswerBtn').textContent='Parfait !'; } else { $('submitAnswerBtn').className=''; $('submitAnswerBtn').textContent='✅ Valider'; } },2000);
     });
 
-    // 🖼️ Version fiabilisée de la récupération de cover (validation artiste iTunes)
     async function getAlbumCover(title, artist, youtubeId) {
         try {
             const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist + ' ' + title)}&entity=song&limit=1`);
             const d = await r.json();
             if (d.results && d.results.length) {
                 const res = d.results[0];
-                // On vérifie que le résultat iTunes correspond bien à notre artiste
                 const itunesArtist = (res.artistName || '').toLowerCase();
                 const ourArtist = artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
                 const ourFirstWord = ourArtist.split(/\s+/)[0] || '';
@@ -578,31 +583,45 @@
         return `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`;
     }
 
-    socket.on('songRevealed', async ({song, players, teamScores}) => {
+    socket.on('songRevealed', async ({song, players, teamScores, resultDuration}) => {
         clearInterval(timerInterval); if (ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('answerZone').style.display='none'; $('topControls').classList.add('hidden'); $('revealBtn').classList.add('hidden');
         $('revealCard').classList.remove('hidden');
         flashScreen();
-        // Reset la cover pour éviter de garder l'ancienne pendant le chargement
         $('revealCover').src = '';
         $('revealCover').classList.remove('cover-glow');
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
         updatePlayerList(players, teamScores);
         const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId);
-        // Fallback automatique si l'image ne charge pas
         $('revealCover').onerror = () => {
             $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
             $('revealCover').onerror = null;
         };
         $('revealCover').src = coverUrl;
         $('revealCover').classList.add('cover-glow');
-        $('readyBtn').style.display='block'; $('readyBtn').disabled=false; $('readyBtn').textContent=`⏭️ Prêt pour la suite (0/${players.length})`;
+
+        // 🆕 Compte à rebours à la place du bouton "Prêt pour la suite"
+        const rd = resultDuration || 5;
+        let remaining = rd;
+        $('readyBtn').style.display = 'block';
+        $('readyBtn').textContent = `⏭️ Prochaine musique dans ${remaining}s`;
+
+        revealCountdownInterval = setInterval(() => {
+            remaining--;
+            if (remaining > 0) {
+                $('readyBtn').textContent = `⏭️ Prochaine musique dans ${remaining}s`;
+                pulseEl($('readyBtn'));
+            } else {
+                clearInterval(revealCountdownInterval);
+                revealCountdownInterval = null;
+                $('readyBtn').textContent = `⏭️ Chargement...`;
+            }
+        }, 1000);
     });
 
-    socket.on('readyCount', ({count,total}) => { $('readyBtn').textContent=`⏭️ Prêt pour la suite (${count}/${total})`; if(count>0) $('readyBtn').disabled=true; });
-    socket.on('allReady', () => { $('revealCard').classList.add('hidden'); $('songStatus').textContent='Chargement de la suite...'; });
-
     socket.on('gameOver', ({message, players, teamScores}) => {
+        if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('gameScreen').classList.add('hidden'); $('endGameScreen').classList.remove('hidden');
         document.querySelectorAll('.confetti').forEach(e=>e.remove());
         for(let i=0;i<50;i++){ let c=document.createElement('div'); c.className='confetti'; c.style.left=Math.random()*100+'vw'; c.style.animationDuration=(Math.random()*2+2)+'s'; c.style.background=['#6366f1','#ec4899','#10b981','#f59e0b'][Math.floor(Math.random()*4)]; $('endGameScreen').appendChild(c); }
@@ -622,7 +641,6 @@
         navigator.clipboard.writeText(recap).then(()=>{ $('copyRecapBtn').textContent='✅ Copié !'; setTimeout(()=>$('copyRecapBtn').textContent='📋 Copier le récap',2000); });
     };
 
-    $('readyBtn').onclick = () => socket.emit('playerReady', currentRoomId);
     $('nextSongBtn').onclick = () => { if(!ytReady && !currentHostMode) return $('songStatus').textContent='Lecteur en cours de chargement...'; socket.emit('startNewSong', currentRoomId); $('revealCard').classList.add('hidden'); $('revealBtn').classList.add('hidden'); $('topControls').classList.add('hidden'); };
     $('revealBtn').onclick = () => { clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); };
     $('submitAnswerBtn').onclick = () => { const t=$('guessTitle').value==='✅ Trouvé'?'':$('guessTitle').value; const a=$('guessArtist').value==='✅ Trouvé'?'':$('guessArtist').value; if(t||a) socket.emit('submitAnswer',{roomId:currentRoomId,titleGuess:t,artistGuess:a}); };
