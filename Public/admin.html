@@ -8,15 +8,8 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
-        :root {
-            --bg-page: #f2f4f7; --bg-card: #ffffff; --border-card: #e2e8f0;
-            --text-main: #1e293b; --text-dim: #64748b;
-            --blue: #2563eb; --blue-light: #93c5fd; --green: #22c55e; --red: #ef4444; --amber: #f59e0b; --pink: #ec4899;
-        }
-        body.dark {
-            --bg-page: #0b0b13; --bg-card: #1a1a2e; --border-card: #2a2a4a;
-            --text-main: #f8fafc; --text-dim: #94a3b8;
-        }
+        :root { --bg-page: #f2f4f7; --bg-card: #ffffff; --border-card: #e2e8f0; --text-main: #1e293b; --text-dim: #64748b; --blue: #2563eb; --blue-light: #93c5fd; --green: #22c55e; --red: #ef4444; --amber: #f59e0b; --pink: #ec4899; }
+        body.dark { --bg-page: #0b0b13; --bg-card: #1a1a2e; --border-card: #2a2a4a; --text-main: #f8fafc; --text-dim: #94a3b8; }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
         body { background: var(--bg-page); color: var(--text-main); padding: 20px; min-height: 100vh; transition: background 0.3s, color 0.3s; }
         .wrapper { max-width: 1280px; margin: 0 auto; }
@@ -30,11 +23,9 @@
         button.btn-warning { background: var(--amber); color: #1e293b; } button.btn-warning:hover { background: #d97706; }
         button.btn-success { background: var(--green); } button.btn-success:hover { background: #16a34a; }
         button.btn-sm { width: auto; padding: 5px 10px; font-size: 0.75rem; margin: 0; }
-
         #loginScreen { max-width: 400px; margin: 80px auto; background: var(--bg-card); padding: 35px; border-radius: 8px; border: 1px solid var(--border-card); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
         #loginScreen h1 { font-size: 1.4rem; margin-bottom: 20px; text-align: center; }
         #adminScreen { display: none; } #adminScreen.active { display: block; }
-
         .top-header { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
         .header-left { display: flex; align-items: center; gap: 12px; }
         .status-icon { width: 32px; height: 32px; border-radius: 50%; background: var(--red); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; }
@@ -43,17 +34,14 @@
         .header-title p { font-size: 0.75rem; color: var(--text-dim); }
         .header-right { text-align: right; font-size: 0.8rem; color: var(--text-dim); display: flex; align-items: center; gap: 12px; }
         .header-right strong { color: var(--text-main); display: block; }
-
         .alerts-container { margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
         .alert { padding: 10px 14px; border-radius: 6px; font-size: 0.85rem; display: flex; align-items: center; gap: 8px; font-weight: 600; }
         .alert.error { background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.3); }
         .alert.warn { background: rgba(245,158,11,0.15); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
         .alert.info { background: rgba(37,99,235,0.15); color: var(--blue); border: 1px solid rgba(37,99,235,0.3); }
-
         .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
         .card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
         .card h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 12px; }
-
         .gauge-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
         .gauge-box { position: relative; width: 140px; height: 80px; text-align: center; }
         .gauge-box svg { width: 140px; height: 80px; }
@@ -63,27 +51,21 @@
         .kpi-num { font-size: 1.5rem; font-weight: 800; }
         .kpi-lbl { font-size: 0.75rem; color: var(--text-dim); }
         .check-green { color: var(--green); font-size: 0.9rem; display: block; margin-bottom: 4px; }
-
         .mini-bars { display: flex; align-items: flex-end; gap: 4px; height: 45px; margin-top: 12px; padding-top: 5px; border-top: 1px solid var(--border-card); }
         .mini-bar { flex: 1; background: var(--blue-light); border-radius: 2px 2px 0 0; min-height: 4px; transition: height 0.3s; }
         .mini-bar.dark { background: var(--blue); }
-
         .mini-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 8px; }
         .mini-table th { text-align: left; color: var(--text-dim); border-bottom: 1px solid var(--border-card); padding: 4px 0; }
         .mini-table td { padding: 5px 0; border-bottom: 1px solid var(--border-card); }
         .mini-table td:last-child { text-align: right; font-weight: 600; }
-
         .v-bars-container { display: flex; justify-content: space-around; align-items: flex-end; height: 130px; padding-top: 20px; border-bottom: 1px solid var(--border-card); margin-bottom: 10px; }
         .v-bar-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; width: 32px; }
         .v-bar { width: 18px; background: var(--blue); border-radius: 2px 2px 0 0; transition: height 0.4s; }
         .v-bar-label { font-size: 0.7rem; color: var(--text-dim); margin-top: 6px; text-align: center; white-space: nowrap; }
-
         .cov-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
         .cov-table td { padding: 5px 4px; border-bottom: 1px solid var(--border-card); }
         .cov-bar-bg { background: var(--border-card); height: 10px; border-radius: 2px; width: 100%; overflow: hidden; }
         .cov-bar-fill { background: var(--blue); height: 100%; transition: width 0.4s; }
-
-        /* CARTE DU MONDE (placée entre les stats et les onglets) */
         .map-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); margin-bottom: 20px; }
         .map-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
         .map-legend { display: flex; gap: 16px; font-size: 0.75rem; color: var(--text-dim); font-weight: 500; }
@@ -98,35 +80,30 @@
         body.dark .leaflet-tile { filter: brightness(0.7) invert(1) hue-rotate(180deg) contrast(0.9) saturate(0.7); }
         body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip { background: #1a1a2e; color: #f8fafc; }
         body.dark .leaflet-popup-content b { color: #93c5fd; }
-
         .tabs { display: flex; background: var(--bg-card); padding: 0 10px; border: 1px solid var(--border-card); border-radius: 6px; margin-top: 10px; overflow-x: auto; }
         .tab-btn { padding: 12px 16px; background: none; border: none; color: var(--text-dim); font-weight: 600; font-size: 0.85rem; cursor: pointer; border-bottom: 3px solid transparent; margin: 0; width: auto; border-radius: 0; white-space: nowrap; }
         .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); background: transparent; }
         .tab-content { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; padding: 20px; margin-top: 10px; display: none; }
         .tab-content.active { display: block; }
-
         .list-box { border: 1px solid var(--border-card); border-radius: 6px; max-height: 450px; overflow-y: auto; background: var(--bg-card); }
         .list-item { display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border-card); align-items: center; font-size: 0.9rem; gap: 10px; }
         .list-item:last-child { border-bottom: none; }
         .list-item input[type="checkbox"] { width: auto; margin: 0; }
         .action-btns { display: flex; gap: 6px; flex-shrink: 0; }
-
         table.data-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
         table.data-table th { text-align: left; padding: 10px; border-bottom: 2px solid var(--border-card); color: var(--text-dim); }
         table.data-table td { padding: 10px; border-bottom: 1px solid var(--border-card); }
-
         .msg { text-align: center; font-weight: 600; margin-top: 10px; font-size: 0.85rem; min-height: 20px; }
         .success { color: var(--green); } .error { color: var(--red); }
         .hidden { display: none !important; }
         select[multiple] option:checked { background: var(--blue) !important; color: white; }
-
         .toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
         .toolbar input, .toolbar select { width: auto; flex: 1; min-width: 150px; margin: 0; }
         .bulk-bar { display: flex; gap: 8px; margin-bottom: 10px; padding: 10px; background: rgba(37,99,235,0.1); border-radius: 6px; border: 1px solid rgba(37,99,235,0.2); flex-wrap: wrap; align-items: center; }
         .bulk-bar span { font-size: 0.85rem; font-weight: 600; color: var(--blue); }
-
         .theme-toggle { background: var(--border-card); color: var(--text-main); width: auto; padding: 6px 12px; margin: 0; font-size: 1rem; cursor: pointer; }
-
+        .cover-preview-wrap { display: flex; gap: 15px; align-items: flex-start; }
+        .cover-preview-img { width: 150px; height: 150px; border-radius: 8px; object-fit: cover; background: var(--border-card); }
         @media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr; } .header-right { width: 100%; justify-content: flex-end; } #worldMap { height: 320px; } }
         @media (max-width: 600px) { body { padding: 10px; } .list-item { flex-direction: column; align-items: flex-start; } .action-btns { width: 100%; } }
     </style>
@@ -162,7 +139,6 @@
 
         <div id="alertsContainer" class="alerts-container"></div>
 
-        <!-- STATS 1 -->
         <div class="grid-3">
             <div class="card">
                 <h3>Musiques liées aux Thèmes</h3>
@@ -219,7 +195,6 @@
             </div>
         </div>
 
-        <!-- STATS 2 -->
         <div class="grid-3">
             <div class="card">
                 <h3>État Serveur</h3>
@@ -260,7 +235,6 @@
             </div>
         </div>
 
-        <!-- CARTE DU MONDE ICI (entre stats et menu) -->
         <div class="map-card">
             <h3>
                 <span>🌍 Carte des connexions Admin</span>
@@ -326,10 +300,18 @@
                 <button class="btn-sm secondary" onclick="setStartAt(30)">30s</button>
                 <button class="btn-sm secondary" onclick="setStartAt(45)">45s</button>
             </div>
-            <div id="previewContainer" style="display:none; margin-bottom: 15px; display:flex; gap:15px; align-items:flex-start;">
-                <div><label>Pré-écoute</label><div id="ytPreview"></div></div>
-                <div><label>Aperçu cover</label><img id="coverPreview" src="" style="width:150px; height:150px; border-radius:8px; object-fit:cover; background:var(--border-card);"></div>
+
+            <!-- 🆕 Champ Cover personnalisée -->
+            <label>URL Cover personnalisée (optionnel — sinon auto iTunes/YouTube)</label>
+            <input type="text" id="songCustomCover" placeholder="https://... (laisse vide pour auto)" oninput="updatePreview()">
+
+            <div id="previewContainer" style="display:none; margin-bottom: 15px;">
+                <div class="cover-preview-wrap">
+                    <div><label>Pré-écoute</label><div id="ytPreview"></div></div>
+                    <div><label>Aperçu cover</label><img id="coverPreview" class="cover-preview-img" src="" alt=""></div>
+                </div>
             </div>
+
             <button id="submitSongBtn" onclick="saveSong()" style="width:auto; padding:10px 24px;">Ajouter</button>
             <button id="cancelEditBtn" class="secondary hidden" onclick="cancelEdit()" style="width:auto; padding:10px 24px; margin-left:8px;">Annuler</button>
             <div id="formMsg" class="msg"></div>
@@ -357,7 +339,7 @@
 
         <div id="tab-import" class="tab-content">
             <h3 style="margin-bottom:12px;">📤 Exporter</h3>
-            <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Sauvegarde complète (musiques + catégories) en JSON.</p>
+            <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Sauvegarde complète (musiques + catégories + covers custom) en JSON.</p>
             <button onclick="exportData()" style="width:auto; padding:10px 20px;">Télécharger l'export JSON</button>
             <h3 style="margin:25px 0 12px 0;">📥 Importer</h3>
             <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Colle le contenu d'un export JSON (ou un tableau de musiques).</p>
@@ -425,19 +407,12 @@
     let markersLayer = null;
 
     if (localStorage.getItem('adminTheme') === 'dark') document.body.classList.add('dark');
-    function toggleTheme() {
-        document.body.classList.toggle('dark');
-        localStorage.setItem('adminTheme', document.body.classList.contains('dark') ? 'dark' : 'light');
-    }
+    function toggleTheme() { document.body.classList.toggle('dark'); localStorage.setItem('adminTheme', document.body.classList.contains('dark') ? 'dark' : 'light'); }
 
-    // 👇 CARTE AVEC TUILES OPENSTREETMAP (sans clé API)
     function initMap() {
         if (worldMap) return;
         worldMap = L.map('worldMap', { worldCopyJump: true, minZoom: 2, maxZoom: 10, scrollWheelZoom: false }).setView([20, 0], 2);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-            maxZoom: 19
-        }).addTo(worldMap);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19 }).addTo(worldMap);
         markersLayer = L.layerGroup().addTo(worldMap);
     }
 
@@ -448,37 +423,19 @@
             const points = await res.json();
             if (!markersLayer) return;
             markersLayer.clearLayers();
-            if (points.length === 0) {
-                $('mapInfo').textContent = 'Aucune position géolocalisée pour le moment. Déconnecte-toi puis reconnecte-toi pour qu\'une nouvelle position soit enregistrée.';
-                return;
-            }
-            const now = Date.now();
-            let total = 0;
+            if (points.length === 0) { $('mapInfo').textContent = 'Aucune position géolocalisée pour le moment. Déconnecte-toi puis reconnecte-toi pour qu\'une nouvelle position soit enregistrée.'; return; }
+            const now = Date.now(); let total = 0;
             points.forEach(p => {
                 total += p.count;
                 const active = (now - new Date(p.lastDate).getTime()) < 24 * 60 * 60 * 1000;
-                let color = '#2563eb';
-                if (p.users.includes('root')) color = '#ec4899';
-                else if (active) color = '#22c55e';
-                const icon = L.divIcon({
-                    className: 'custom-marker',
-                    html: `<div class="marker-pin" style="background:${color};">${p.count > 1 ? p.count : ''}</div>`,
-                    iconSize: [22, 22], iconAnchor: [11, 11]
-                });
+                let color = '#2563eb'; if (p.users.includes('root')) color = '#ec4899'; else if (active) color = '#22c55e';
+                const icon = L.divIcon({ className: 'custom-marker', html: `<div class="marker-pin" style="background:${color};">${p.count > 1 ? p.count : ''}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
                 const marker = L.marker([p.lat, p.lng], { icon }).addTo(markersLayer);
                 const usersStr = p.users.map(u => `<b>${u}</b>`).join(', ');
                 const dateLast = new Date(p.lastDate).toLocaleString('fr-FR');
                 const dateFirst = new Date(p.firstDate).toLocaleString('fr-FR');
                 const loc = [p.city, p.country].filter(Boolean).join(', ');
-                marker.bindPopup(`
-                    <div style="min-width:180px;">
-                        <div style="font-size:1rem; font-weight:700; margin-bottom:6px;">${loc || 'Lieu inconnu'}</div>
-                        <div style="font-size:0.8rem; color:#64748b; margin-bottom:8px;">IP : <code>${p.ip}</code></div>
-                        <div style="font-size:0.8rem; margin-bottom:4px;">👤 Admin(s) : ${usersStr}</div>
-                        <div style="font-size:0.8rem; margin-bottom:4px;">🔢 ${p.count} connexion(s)</div>
-                        <div style="font-size:0.75rem; color:#64748b; margin-top:8px;">Première : ${dateFirst}<br>Dernière : ${dateLast}</div>
-                    </div>
-                `);
+                marker.bindPopup(`<div style="min-width:180px;"><div style="font-size:1rem; font-weight:700; margin-bottom:6px;">${loc || 'Lieu inconnu'}</div><div style="font-size:0.8rem; color:#64748b; margin-bottom:8px;">IP : <code>${p.ip}</code></div><div style="font-size:0.8rem; margin-bottom:4px;">👤 Admin(s) : ${usersStr}</div><div style="font-size:0.8rem; margin-bottom:4px;">🔢 ${p.count} connexion(s)</div><div style="font-size:0.75rem; color:#64748b; margin-top:8px;">Première : ${dateFirst}<br>Dernière : ${dateLast}</div></div>`);
                 marker.bindTooltip(`${p.city || p.country} — ${p.count} connexion(s)`, { direction: 'top', offset: [0, -10] });
             });
             $('mapInfo').textContent = `${points.length} IP unique(s) · ${total} connexion(s) géolocalisée(s)`;
@@ -487,55 +444,35 @@
 
     window.onload = async () => {
         if (!token) return;
-        try {
-            const res = await fetch('/api/admin/stats', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
-            if (res.ok) showAdmin();
-            else logout();
-        } catch (e) { logout(); }
+        try { const res = await fetch('/api/admin/stats', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } }); if (res.ok) showAdmin(); else logout(); } catch (e) { logout(); }
     };
 
     async function login() {
         const u = $('adminUser').value.trim(), p = $('adminPass').value;
         const res = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
         const d = await res.json();
-        if (res.ok) {
-            token = d.token; role = d.role; username = d.username;
-            localStorage.setItem('adminToken', token); localStorage.setItem('adminRole', role); localStorage.setItem('adminUsername', username);
-            showAdmin();
-        } else $('loginMsg').textContent = d.error;
+        if (res.ok) { token = d.token; role = d.role; username = d.username; localStorage.setItem('adminToken', token); localStorage.setItem('adminRole', role); localStorage.setItem('adminUsername', username); showAdmin(); }
+        else $('loginMsg').textContent = d.error;
     }
-    function logout() {
-        localStorage.removeItem('adminToken'); localStorage.removeItem('adminRole'); localStorage.removeItem('adminUsername');
-        token = null; if (statsInterval) clearInterval(statsInterval);
-        $('adminScreen').classList.remove('active');
-        $('loginScreen').style.display = 'block';
-    }
+    function logout() { localStorage.removeItem('adminToken'); localStorage.removeItem('adminRole'); localStorage.removeItem('adminUsername'); token = null; if (statsInterval) clearInterval(statsInterval); $('adminScreen').classList.remove('active'); $('loginScreen').style.display = 'block'; }
     async function api(path, body) {
         const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify(body || {}) });
         if (res.status === 401) { logout(); throw new Error('Session expirée'); }
         return { ok: res.ok, data: await res.json().catch(() => ({})) };
     }
     function showAdmin() {
-        $('loginScreen').style.display = 'none';
-        $('adminScreen').classList.add('active');
-        $('currentUser').textContent = username;
-        $('catalogLink').href = `/catalog.html?token=${token}`;
+        $('loginScreen').style.display = 'none'; $('adminScreen').classList.add('active');
+        $('currentUser').textContent = username; $('catalogLink').href = `/catalog.html?token=${token}`;
         if (role === 'root') ['tabBtnHist','tabBtnLogs','tabBtnAdmins','tabBtnSystem'].forEach(id => $(id).classList.remove('hidden'));
-        initMap();
-        updateStats(); loadCategories(); loadSongs(); loadRooms(); loadSongStats(); loadGeoLogs();
+        initMap(); updateStats(); loadCategories(); loadSongs(); loadRooms(); loadSongStats(); loadGeoLogs();
         if (statsInterval) clearInterval(statsInterval);
-        statsInterval = setInterval(() => {
-            updateStats();
-            if ($('tab-rooms').classList.contains('active')) loadRooms();
-            loadGeoLogs();
-        }, 5000);
+        statsInterval = setInterval(() => { updateStats(); if ($('tab-rooms').classList.contains('active')) loadRooms(); loadGeoLogs(); }, 5000);
     }
 
     function switchTab(id) {
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-        $('tab-'+id).classList.add('active');
-        event.currentTarget.classList.add('active');
+        $('tab-'+id).classList.add('active'); event.currentTarget.classList.add('active');
         if (id === 'manage') loadSongs();
         if (id === 'cat') loadCategories();
         if (id === 'rooms') loadRooms();
@@ -548,11 +485,9 @@
 
     async function updateStats() {
         try {
-            const { ok, data: s } = await api('/api/admin/stats');
-            if (!ok) return;
+            const { ok, data: s } = await api('/api/admin/stats'); if (!ok) return;
             $('lastUpdated').textContent = new Date().toLocaleTimeString('fr-FR');
-            const icon = $('globalStatusIcon');
-            if (s.rooms > 0) { icon.textContent = '✔'; icon.classList.add('ok'); } else { icon.textContent = '!'; icon.classList.remove('ok'); }
+            const icon = $('globalStatusIcon'); if (s.rooms > 0) { icon.textContent = '✔'; icon.classList.add('ok'); } else { icon.textContent = '!'; icon.classList.remove('ok'); }
             const pct1 = s.totalSongs > 0 ? Math.round((s.songsWithCat / s.totalSongs) * 100) : 100;
             $('pctSongsWithCat').textContent = pct1 + '%'; $('songsWithoutCat').textContent = s.songsWithoutCat; $('totalSongsLabel').textContent = s.totalSongs + ' musiques'; setGauge('gauge1', pct1);
             const pct2 = s.totalCategories > 0 ? Math.round((s.activeCategories / s.totalCategories) * 100) : 100;
@@ -599,7 +534,8 @@
             const div = document.createElement('div'); div.className = 'list-item';
             const cats = Array.isArray(song.category) ? song.category.join(', ') : song.category;
             const checked = selectedIds.has(song._id) ? 'checked' : '';
-            div.innerHTML = `<div style="display:flex; gap:10px; align-items:center; flex:1; min-width:0;"><input type="checkbox" ${checked} onchange="toggleSelect('${song._id}')" style="width:auto; margin:0;"><div style="min-width:0;"><div style="font-weight:600;">${song.title}</div><div style="font-size:0.8rem; color:var(--text-dim);">${song.artist} <span style="color:var(--blue);">[${cats}]</span></div></div></div><div class="action-btns"><button class="btn-sm btn-warning" onclick='editSong(${JSON.stringify(song).replace(/'/g, "&#39;")})'>✏️</button><button class="btn-sm btn-danger" onclick="deleteSong('${song._id}')">🗑️</button></div>`;
+            const customBadge = song.customCover ? ' 🖼️' : '';
+            div.innerHTML = `<div style="display:flex; gap:10px; align-items:center; flex:1; min-width:0;"><input type="checkbox" ${checked} onchange="toggleSelect('${song._id}')" style="width:auto; margin:0;"><div style="min-width:0;"><div style="font-weight:600;">${song.title}${customBadge}</div><div style="font-size:0.8rem; color:var(--text-dim);">${song.artist} <span style="color:var(--blue);">[${cats}]</span></div></div></div><div class="action-btns"><button class="btn-sm btn-warning" onclick='editSong(${JSON.stringify(song).replace(/'/g, "&#39;")})'>✏️</button><button class="btn-sm btn-danger" onclick="deleteSong('${song._id}')">🗑️</button></div>`;
             container.appendChild(div);
         });
         $('selectedCount').textContent = selectedIds.size + ' sélectionnée(s)';
@@ -611,18 +547,21 @@
     async function bulkVerifyLinks() { const ids = selectedIds.size > 0 ? [...selectedIds] : allSongs.map(s => s._id); if (ids.length === 0) return alert('Aucune musique'); alert(`Vérification de ${ids.length} lien(s)...`); const { data } = await api('/api/admin/verify-links', { songIds: ids }); const broken = data.filter(r => !r.ok); alert(broken.length === 0 ? `✅ Tous les ${data.length} liens sont OK !` : `⚠️ ${broken.length} lien(s) cassé(s) :\n` + broken.slice(0,10).map(b => `- ${b.title} - ${b.artist}`).join('\n')); }
 
     async function deleteSong(id) { if (!confirm('Supprimer ?')) return; await api('/api/admin/delete-song', { songId: id }); loadSongs(); }
+
     function editSong(song) {
         editingSongId = song._id; $('formTitle').textContent = 'Modifier la musique';
         $('songTitle').value = song.title; $('songArtist').value = song.artist;
         const sel = $('songCategory'); const cats = Array.isArray(song.category) ? song.category : [song.category];
         for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = cats.includes(sel.options[i].value);
         $('songUrl').value = `https://youtube.com/watch?v=${song.youtubeId}`; $('songStartAt').value = song.startAt;
-        $('submitSongBtn').textContent = 'Mettre à jour'; $('cancelEditBtn').classList.remove('hidden'); updatePreview();
+        $('songCustomCover').value = song.customCover || ''; // 🆕
+        $('submitSongBtn').textContent = 'Mettre à jour'; $('cancelEditBtn').classList.remove('hidden');
+        updatePreview();
         document.querySelectorAll('.tab-btn').forEach(b => { if (b.textContent.includes('Ajouter')) b.click(); });
     }
     function cancelEdit() {
         editingSongId = null; $('formTitle').textContent = 'Ajouter une musique';
-        ['songTitle','songArtist','songUrl'].forEach(id => $(id).value = '');
+        ['songTitle','songArtist','songUrl','songCustomCover'].forEach(id => $(id).value = '');
         $('songStartAt').value = '15'; $('songCategory').selectedIndex = -1;
         $('submitSongBtn').textContent = 'Ajouter'; $('cancelEditBtn').classList.add('hidden');
         $('formMsg').textContent = ''; $('previewContainer').style.display = 'none';
@@ -633,8 +572,9 @@
         const title = $('songTitle').value.trim(), artist = $('songArtist').value.trim();
         const category = Array.from($('songCategory').selectedOptions).map(o => o.value);
         const youtubeUrl = $('songUrl').value.trim(), startAt = $('songStartAt').value;
+        const customCover = $('songCustomCover').value.trim();
         if (!title || !artist || !youtubeUrl || category.length === 0) return $('formMsg').textContent = 'Champs manquants !';
-        let url = '/api/admin/add-song', body = { title, artist, category, youtubeUrl, startAt };
+        let url = '/api/admin/add-song', body = { title, artist, category, youtubeUrl, startAt, customCover };
         if (editingSongId) { url = '/api/admin/edit-song'; body.songId = editingSongId; }
         const { ok, data } = await api(url, body);
         if (ok) { $('formMsg').textContent = '✅ ' + data.message; $('formMsg').className = 'msg success'; cancelEdit(); loadSongs(); updateStats(); }
@@ -642,15 +582,30 @@
     }
     function setStartAt(v) { $('songStartAt').value = v; }
 
-    function updatePreview() {
+    // 🆕 updatePreview : customCover prioritaire
+    async function updatePreview() {
         const url = $('songUrl').value; const match = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+        const custom = $('songCustomCover').value.trim();
         if (match && match[2].length === 11) {
             $('previewContainer').style.display = 'flex'; const vid = match[2];
             if (!previewPlayer) previewPlayer = new YT.Player('ytPreview', { height: '150', width: '200', videoId: vid });
             else previewPlayer.loadVideoById(vid);
-            const t = $('songTitle').value, a = $('songArtist').value;
-            if (t && a) fetchCoverPreview(t, a, vid); else $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`;
-        } else $('previewContainer').style.display = 'none';
+            if (custom) {
+                $('coverPreview').src = custom;
+                $('coverPreview').onerror = () => { $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; $('coverPreview').onerror = null; };
+            } else {
+                const t = $('songTitle').value, a = $('songArtist').value;
+                if (t && a) fetchCoverPreview(t, a, vid);
+                else { $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; $('coverPreview').onerror = null; }
+            }
+        } else if (custom) {
+            // URL pas encore valide mais customCover présent : on affiche quand même la cover perso
+            $('previewContainer').style.display = 'flex';
+            $('coverPreview').src = custom;
+            $('coverPreview').onerror = () => { $('coverPreview').onerror = null; };
+        } else {
+            $('previewContainer').style.display = 'none';
+        }
     }
     async function fetchCoverPreview(title, artist, vid) {
         try { const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist+' '+title)}&entity=song&limit=1`); const d = await r.json(); if (d.results && d.results.length) $('coverPreview').src = d.results[0].artworkUrl100.replace('100x100bb','300x300bb'); else $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; }
@@ -662,7 +617,8 @@
         const { ok, data } = await api('/api/admin/youtube-info', { url });
         btn.disabled = false; btn.textContent = '✨ Auto-remplir';
         if (!ok) return alert('❌ ' + data.error);
-        $('songTitle').value = data.title; $('songArtist').value = data.artist; $('coverPreview').src = data.thumbnail;
+        $('songTitle').value = data.title; $('songArtist').value = data.artist;
+        if (!$('songCustomCover').value.trim()) $('coverPreview').src = data.thumbnail;
     }
     const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
 
