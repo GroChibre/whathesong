@@ -423,10 +423,18 @@
         }
         $('qrBtn').onclick = () => { const img=$('qrImg'); if(img.style.display==='none'){ img.src=`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`; img.style.display='block'; } else img.style.display='none'; };
 
+        // ⌨️ Entrée pour valider + effet btn-ready
         ['guessTitle','guessArtist'].forEach(id => {
             $(id).addEventListener('input', () => {
                 const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim();
                 $('submitAnswerBtn').classList.toggle('btn-ready', !!ready);
+            });
+            $(id).addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const hasContent = $('guessTitle').value.trim() || $('guessArtist').value.trim();
+                    if (hasContent && !$('submitAnswerBtn').disabled) $('submitAnswerBtn').click();
+                }
             });
         });
     }
@@ -464,8 +472,11 @@
         $('submitAnswerBtn').disabled=false; $('submitAnswerBtn').textContent='✅ Valider'; $('submitAnswerBtn').className='';
         $('hintDisplay').style.display='none'; $('hintDisplay').textContent='';
         $('hintBtn').disabled=false; $('hintBtn').textContent='💡 Indice (1x)'; $('fiftyBtn').disabled=false;
-        if (!currentHostMode) { $('revealBtn').classList.remove('hidden'); $('topControls').classList.remove('hidden'); }
-        else { $('topControls').classList.remove('hidden'); $('topControls').querySelector('.volume-wrapper').classList.add('hidden'); }
+
+        // 🚫 Bouton Passer/Révéler toujours caché (c'est le chrono qui gère le passage)
+        $('revealBtn').classList.add('hidden');
+        $('topControls').classList.remove('hidden');
+        if (currentHostMode) $('topControls').querySelector('.volume-wrapper').classList.add('hidden');
 
         $('timerFill').classList.remove('urgent');
         if ($('timerBar')) $('timerBar').classList.remove('urgent');
@@ -544,8 +555,26 @@
         setTimeout(()=>{ if(titleFound&&artistFound){ $('submitAnswerBtn').disabled=true; $('submitAnswerBtn').textContent='Parfait !'; } else { $('submitAnswerBtn').className=''; $('submitAnswerBtn').textContent='✅ Valider'; } },2000);
     });
 
+    // 🖼️ Version fiabilisée de la récupération de cover (validation artiste iTunes)
     async function getAlbumCover(title, artist, youtubeId) {
-        try { const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist+' '+title)}&entity=song&limit=1`); const d=await r.json(); if(d.results&&d.results.length){ let u=d.results[0].artworkUrl100; if(u) return u.replace('100x100bb','600x600bb'); } } catch(e){}
+        try {
+            const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist + ' ' + title)}&entity=song&limit=1`);
+            const d = await r.json();
+            if (d.results && d.results.length) {
+                const res = d.results[0];
+                // On vérifie que le résultat iTunes correspond bien à notre artiste
+                const itunesArtist = (res.artistName || '').toLowerCase();
+                const ourArtist = artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
+                const ourFirstWord = ourArtist.split(/\s+/)[0] || '';
+                const itunesFirstWord = itunesArtist.split(/\s+/)[0] || '';
+                const artistMatch = (ourFirstWord.length > 2 && itunesArtist.includes(ourFirstWord)) ||
+                                    (itunesFirstWord.length > 2 && ourArtist.includes(itunesFirstWord));
+                if (artistMatch) {
+                    const u = res.artworkUrl100;
+                    if (u) return u.replace('100x100bb', '600x600bb');
+                }
+            }
+        } catch (e) { console.warn("iTunes échoué, fallback YouTube"); }
         return `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`;
     }
 
@@ -554,11 +583,18 @@
         $('answerZone').style.display='none'; $('topControls').classList.add('hidden'); $('revealBtn').classList.add('hidden');
         $('revealCard').classList.remove('hidden');
         flashScreen();
-        $('revealCover').style.opacity='0.5';
+        // Reset la cover pour éviter de garder l'ancienne pendant le chargement
+        $('revealCover').src = '';
+        $('revealCover').classList.remove('cover-glow');
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
         updatePlayerList(players, teamScores);
         const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId);
-        $('revealCover').src = coverUrl; $('revealCover').style.opacity='1';
+        // Fallback automatique si l'image ne charge pas
+        $('revealCover').onerror = () => {
+            $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
+            $('revealCover').onerror = null;
+        };
+        $('revealCover').src = coverUrl;
         $('revealCover').classList.add('cover-glow');
         $('readyBtn').style.display='block'; $('readyBtn').disabled=false; $('readyBtn').textContent=`⏭️ Prêt pour la suite (0/${players.length})`;
     });
