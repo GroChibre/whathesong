@@ -58,4 +58,133 @@
             </div>
             <div style="display:flex; gap:10px;">
                 <select id="setupMode"><option value="normal">Normal</option><option value="subite">Mort Subite</option><option value="double">Quitte ou Double</option></select>
-                <select id="setupTeam"><option value="s
+                <select id="setupTeam"><option value="solo">Solo</option><option value="teams">👥 Équipes</option></select>
+            </div>
+            <button id="createHostBtn">📺 Créer la salle TV</button>
+            <p id="setupMsg" style="color:var(--dim); text-align:center; font-size:0.85rem;"></p>
+        </div>
+    </div>
+
+    <div id="hostScreen" class="hidden">
+        <div class="room-header">
+            <div>
+                <div style="font-size:0.8rem; color:var(--dim);">Code de la salle</div>
+                <div class="room-code" id="roomCode">----</div>
+            </div>
+            <div style="text-align:center;">
+                <img id="qrImg" class="qr" alt="QR">
+                <div style="font-size:0.75rem; color:var(--dim); margin-top:5px;">Scannez pour rejoindre</div>
+            </div>
+            <div style="text-align:right; font-size:0.85rem; color:var(--dim);">
+                <div>Thèmes : <strong id="catDisplay"></strong></div>
+                <div>Mode : <strong id="modeDisplay"></strong></div>
+            </div>
+        </div>
+
+        <div class="layout">
+            <div class="left">
+                <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+                <div id="status">En attente des joueurs...</div>
+                <div id="revealCard" class="hidden">
+                    <img id="revealCover" class="cover" alt="Cover">
+                    <div class="title-reveal" id="revealTitle"></div>
+                    <div class="artist-reveal" id="revealArtist"></div>
+                </div>
+                <div class="controls">
+                    <button id="startBtn">▶ Lancer la chanson</button>
+                    <button id="revealBtn" class="secondary hidden">⏭️ Révéler</button>
+                </div>
+                <div id="player" style="display:none;"></div>
+            </div>
+
+            <div class="right">
+                <div class="panel">
+                    <h3>🏆 Classement</h3>
+                    <ul id="playerList"></ul>
+                    <div id="teamScores" style="display:flex; justify-content:space-around; margin-top:10px; font-weight:800; display:none;"></div>
+                </div>
+                <div class="panel">
+                    <h3>💬 Chat</h3>
+                    <div id="chatMessages" style="max-height:150px; overflow-y:auto; font-size:0.85rem;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+    const socket = io();
+    const $ = id => document.getElementById(id);
+    let currentRoomId = null, selectedCategories = [], ytPlayer = null, ytReady = false, timerInterval = null, currentVolume = parseInt(localStorage.getItem('blindtest_volume') || '100');
+    let currentHostMode = true;
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+    async function requestWakeLock(){ try{ if('wakeLock' in navigator) await navigator.wakeLock.request('screen'); }catch(e){} }
+
+    function hexToRgba(hex,a){ const c=hex.replace('#',''); const r=parseInt(c.substring(0,2),16),g=parseInt(c.substring(2,4),16),b=parseInt(c.substring(4,6),16); return `rgba(${r},${g},${b},${a})`; }
+    function applyTheme(categories){ const j=(Array.isArray(categories)?categories.join(' '):(categories||'')).toLowerCase(); let color='#6366f1'; if(j.includes('80'))color='#ec4899'; else if(j.includes('90'))color='#8b5cf6'; else if(j.includes('2000'))color='#3b82f6'; else if(j.includes('2010'))color='#10b981'; else if(j.includes('jeux'))color='#22c55e'; else if(j.includes('rap'))color='#f59e0b'; else if(j.includes('rock'))color='#ef4444'; document.documentElement.style.setProperty('--primary',color); document.documentElement.style.setProperty('--primary-glow',hexToRgba(color,0.4)); }
+
+    window.onYouTubeIframeAPIReady = () => {
+        ytPlayer = new YT.Player('player', { height:'0', width:'0', playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0}, events:{
+            'onReady': () => { ytReady = true; ytPlayer.setVolume(currentVolume); },
+            'onError': () => { $('status').textContent='⚠️ Vidéo bloquée, passage à la suivante...'; if(currentRoomId) socket.emit('skipBlocked', currentRoomId); }
+        }});
+    };
+    if (window.YT && window.YT.Player) window.onYouTubeIframeAPIReady(); else { const tag=document.createElement('script'); tag.src="https://www.youtube.com/iframe_api"; document.head.appendChild(tag); }
+
+    fetch('/api/categories').then(r=>r.json()).then(cats=>{ const grid=$('categoryGrid'); grid.innerHTML=''; cats.forEach(c=>{ const b=document.createElement('button'); b.className='cat-btn'; b.textContent=c.name; b.onclick=()=>{ if(selectedCategories.includes(c.name)){selectedCategories=selectedCategories.filter(n=>n!==c.name); b.classList.remove('active');} else {selectedCategories.push(c.name); b.classList.add('active');} }; grid.appendChild(b); }); });
+
+    $('createHostBtn').onclick = () => {
+        requestWakeLock();
+        if (selectedCategories.length===0) return $('setupMsg').textContent='Choisis au moins un thème !';
+        socket.emit('createHostRoom', { categories:selectedCategories, duration:parseInt($('setupDuration').value), mode:$('setupMode').value, maxSongs:parseInt($('setupSongCount').value), teamMode:$('setupTeam').value==='teams' });
+    };
+
+    socket.on('roomCreatedHost', ({roomId, categories, mode, maxSongs, teamMode}) => {
+        currentRoomId = roomId;
+        $('setupScreen').classList.add('hidden'); $('hostScreen').classList.remove('hidden');
+        $('roomCode').textContent = roomId;
+        $('catDisplay').textContent = categories.join(' + ');
+        $('modeDisplay').textContent = mode==='normal'?'Normal':(mode==='subite'?'Mort Subite':'Quitte ou Double');
+        $('qrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`;
+        applyTheme(categories);
+        currentTeamMode = !!teamMode;
+    });
+
+    socket.on('playerListUpdated', data => updatePlayers(data.players, data.teamScores));
+    function updatePlayers(players, teamScores){
+        $('playerList').innerHTML='';
+        players.sort((a,b)=>b.score-a.score).forEach((p,i)=>{ const li=document.createElement('li'); const left=document.createElement('span'); left.textContent=`${i===0&&p.score>0?'🥇 ':''}${p.avatar||'👤'} ${p.name}`; if(p.team){ const tb=document.createElement('span'); tb.style.fontSize='0.7rem'; tb.style.marginLeft='6px'; tb.style.color=p.team==='red'?'#f87171':'#93c5fd'; tb.textContent=p.team==='red'?'ROUGE':'BLEU'; left.appendChild(tb); } const sc=document.createElement('span'); sc.className='score'; sc.textContent=`${p.score} pts`; li.appendChild(left); li.appendChild(sc); $('playerList').appendChild(li); });
+        if(currentTeamMode && teamScores){ $('teamScores').style.display='flex'; $('teamScores').innerHTML=`<span style="color:#f87171;">🔴 ${teamScores.red}</span><span style="color:#93c5fd;">🔵 ${teamScores.blue}</span>`; } else $('teamScores').style.display='none';
+        $('startBtn').disabled = players.length === 0;
+    }
+
+    socket.on('newSong', ({youtubeId, startAt, duration, currentCount, maxSongs}) => {
+        clearInterval(timerInterval);
+        $('revealCard').classList.add('hidden'); $('revealBtn').classList.remove('hidden');
+        $('status').textContent = `🎧 Musique ${currentCount}${maxSongs<9999?'/'+maxSongs:''} — À vous de jouer !`;
+        let timeLeft = duration; $('timerFill').style.width='100%';
+        timerInterval = setInterval(()=>{ timeLeft-=0.1; if(timeLeft<=0){ timeLeft=0; clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); } else { $('timerFill').style.width=(timeLeft/duration)*100+'%'; } },100);
+        if (ytReady) { ytPlayer.loadVideoById({videoId:youtubeId, startSeconds:startAt}); ytPlayer.setVolume(currentVolume); ytPlayer.playVideo(); }
+    });
+
+    socket.on('songRevealed', async ({song}) => {
+        clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo();
+        $('revealBtn').classList.add('hidden'); $('revealCard').classList.remove('hidden');
+        $('status').textContent = 'La chanson était :';
+        $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
+        try { const r=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(song.artist+' '+song.title)}&entity=song&limit=1`); const d=await r.json(); if(d.results&&d.results.length) $('revealCover').src=d.results[0].artworkUrl100.replace('100x100bb','600x600bb'); else $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; } catch(e){ $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; }
+    });
+
+    socket.on('gameOver', ({message, players}) => { clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo(); $('status').textContent = message; $('startBtn').disabled = true; $('revealBtn').classList.add('hidden'); });
+
+    socket.on('emoji', ({name, avatar, emoji}) => { const el=document.createElement('div'); el.className='floating-emoji'; el.textContent=emoji; el.style.left=(20+Math.random()*60)+'vw'; document.body.appendChild(el); setTimeout(()=>el.remove(),2600); });
+    socket.on('newMessage', ({name, avatar, message}) => { const div=document.createElement('div'); div.style.marginBottom='4px'; div.textContent=`${avatar||'👤'} ${name} : ${message}`; $('chatMessages').appendChild(div); $('chatMessages').scrollTop=$('chatMessages').scrollHeight; });
+    socket.on('errorMsg', msg => { $('status').textContent = msg; });
+
+    $('startBtn').onclick = () => { if(!ytReady) return $('status').textContent='Lecteur YouTube en cours de chargement...'; socket.emit('startNewSong', currentRoomId); $('revealCard').classList.add('hidden'); };
+    $('revealBtn').onclick = () => { clearInterval(timerInterval); if(ytPlayer) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); };
+</script>
+</body>
+</html>
