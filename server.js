@@ -13,7 +13,6 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'Public')));
 
-// --- PHRASES DE SECOURS POUR L'IA ---
 const FALLBACK_ROASTS = [
     "Franchement, il fallait le faire exprès pour sortir ça ! 🤦‍♂️",
     "Même mon grand-père aurait trouvé mieux ! 👴",
@@ -55,29 +54,19 @@ async function generateHint(realTitle, realArtist) {
     return await callGemini(prompt) || FALLBACK_HINTS[Math.floor(Math.random() * FALLBACK_HINTS.length)];
 }
 
-// --- CONNEXION MONGO ---
 const MONGO_URI = process.env.MONGODB_URI;
 mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 30000, connectTimeoutMS: 30000 })
 .then(() => console.log("✅ WhatheSong connecté à MongoDB"))
 .catch(err => console.error("❌ Erreur MongoDB:", err));
 
-// --- SCHÉMAS ---
 const SongSchema = new mongoose.Schema({ title: String, artist: String, category: [String], youtubeId: String, startAt: { type: Number, default: 15 } });
 const Song = mongoose.model('Song', SongSchema);
 const CategorySchema = new mongoose.Schema({ name: String });
 const Category = mongoose.model('Category', CategorySchema);
 const AdminSchema = new mongoose.Schema({ username: { type: String, unique: true }, password: String, role: { type: String, default: 'admin' } });
 const Admin = mongoose.model('Admin', AdminSchema);
-
-// 👇 SESSION PROLONGÉE À 30 JOURS
-const SessionSchema = new mongoose.Schema({ 
-    token: String, 
-    username: String, 
-    role: String, 
-    createdAt: { type: Date, default: Date.now, expires: '30d' } 
-});
+const SessionSchema = new mongoose.Schema({ token: String, username: String, role: String, createdAt: { type: Date, default: Date.now, expires: '30d' } });
 const Session = mongoose.model('Session', SessionSchema);
-
 const LogSchema = new mongoose.Schema({ username: String, ip: String, country: String, date: { type: Date, default: Date.now } });
 const Log = mongoose.model('Log', LogSchema);
 const HistorySchema = new mongoose.Schema({ date: { type: Date, default: Date.now }, category: String, winner: String, scores: Array });
@@ -92,7 +81,6 @@ mongoose.connection.once('open', initDB);
 
 const rooms = new Map();
 
-// --- MIDDLEWARES ---
 async function authenticate(req, res, next) {
     const token = req.headers['authorization'];
     if (!token) return res.status(401).json({ error: 'Non autorisé.' });
@@ -117,10 +105,49 @@ app.post('/api/admin/login', async (req, res) => {
     res.json({ token, role: user.role, username: user.username });
 });
 
-app.post('/api/admin/stats', authenticate, (req, res) => res.json({ rooms: rooms.size }));
+// 👇 STATS ENRICHIES POUR LE DASHBOARD DE SUPERVISION
+app.post('/api/admin/stats', authenticate, async (req, res) => {
+    try {
+        const songs = await Song.find({}, 'category');
+        const categories = await Category.find({}, 'name');
+        const adminsCount = await Admin.countDocuments();
+        const historyCount = await History.countDocuments();
+        const logsCount = await Log.countDocuments();
+
+        const totalSongs = songs.length;
+        const songsWithCat = songs.filter(s => Array.isArray(s.category) && s.category.length > 0).length;
+
+        const catCounts = {};
+        categories.forEach(c => catCounts[c.name] = 0);
+        songs.forEach(s => {
+            if (Array.isArray(s.category)) s.category.forEach(cat => { catCounts[cat] = (catCounts[cat] || 0) + 1; });
+        });
+
+        const activeCategories = Object.values(catCounts).filter(v => v > 0).length;
+        let totalPlayers = 0;
+        rooms.forEach(r => totalPlayers += r.players.size);
+
+        res.json({
+            rooms: rooms.size,
+            totalPlayers,
+            totalSongs,
+            songsWithCat,
+            songsWithoutCat: totalSongs - songsWithCat,
+            totalCategories: categories.length,
+            activeCategories,
+            emptyCategories: categories.length - activeCategories,
+            adminsCount,
+            historyCount,
+            logsCount,
+            catCounts,
+            uptime: Math.floor(process.uptime()),
+            memoryMB: Math.round(process.memoryUsage().rss / 1024 / 1024)
+        });
+    } catch (e) { res.status(500).json({ error: 'Erreur stats' }); }
+});
+
 app.get('/api/categories', async (req, res) => res.json(await Category.find()));
 app.post('/api/admin/add-category', authenticate, async (req, res) => { if (!req.body.name) return res.status(400); await Category.create({ name: req.body.name }); res.json({ success: true }); });
-
 app.post('/api/admin/rename-category', authenticate, async (req, res) => {
     const { oldName, newName } = req.body;
     if (!oldName || !newName) return res.status(400).json({ error: 'Noms manquants' });
@@ -128,7 +155,6 @@ app.post('/api/admin/rename-category', authenticate, async (req, res) => {
     await Song.updateMany({ category: oldName }, { $set: { "category.$[elem]": newName } }, { arrayFilters: [{ "elem": oldName }] });
     res.json({ success: true, message: 'Catégorie renommée !' });
 });
-
 app.post('/api/admin/delete-category', authenticate, async (req, res) => {
     const { name } = req.body;
     if (!name) return res.status(400).json({ error: 'Nom manquant' });
@@ -146,7 +172,6 @@ app.post('/api/admin/add-song', authenticate, async (req, res) => {
     await Song.create({ ...req.body, youtubeId: match[2] });
     res.json({ success: true, message: 'Chanson ajoutée !' });
 });
-
 app.post('/api/admin/edit-song', authenticate, async (req, res) => {
     const { songId, title, artist, youtubeUrl } = req.body;
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
@@ -156,7 +181,6 @@ app.post('/api/admin/edit-song', authenticate, async (req, res) => {
     await Song.findByIdAndUpdate(songId, { ...req.body, youtubeId: match[2] });
     res.json({ success: true, message: 'Chanson modifiée !' });
 });
-
 app.post('/api/admin/list-songs', authenticate, async (req, res) => res.json(await Song.find()));
 app.post('/api/admin/delete-song', authenticate, async (req, res) => { await Song.findByIdAndDelete(req.body.songId); res.json({ success: true }); });
 app.post('/api/admin/create-user', authenticate, isRoot, async (req, res) => { if (await Admin.findOne({ username: req.body.newUsername })) return res.status(400); await Admin.create({ username: req.body.newUsername, password: bcrypt.hashSync(req.body.newPassword, 10), role: "admin" }); res.json({ success: true }); });
@@ -197,22 +221,18 @@ io.on('connection', (socket) => {
   socket.on('startNewSong', async (roomId) => {
     const room = rooms.get(roomId);
     if (!room) return;
-
     if (room.playedCount >= room.maxSongs) {
         const finalScores = getPlayersList(roomId);
         await History.create({ category: room.categories.join(' + '), winner: finalScores[0]?.name || 'Personne', scores: finalScores });
         return io.to(roomId).emit('gameOver', { message: `Partie terminée ! Vous avez joué les ${room.maxSongs} musiques.`, players: finalScores });
     }
-
     const allSongs = await Song.find({ category: { $in: room.categories } });
     const availableSongs = allSongs.filter(s => !room.usedSongIds.has(s._id.toString()));
-    
     if (availableSongs.length === 0) {
         const finalScores = getPlayersList(roomId);
         await History.create({ category: room.categories.join(' + '), winner: finalScores[0]?.name || 'Personne', scores: finalScores });
         return io.to(roomId).emit('gameOver', { message: `Plus de chansons disponibles dans ces thèmes !`, players: finalScores });
     }
-    
     const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
     room.usedSongIds.add(song._id.toString());
     room.currentSong = song;
@@ -220,7 +240,6 @@ io.on('connection', (socket) => {
     room.readyPlayers.clear(); 
     room.songStartTime = Date.now();
     room.playedCount++;
-
     io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration, currentCount: room.playedCount, maxSongs: room.maxSongs });
   });
 
