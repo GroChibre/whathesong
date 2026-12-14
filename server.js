@@ -118,30 +118,29 @@ app.use('/api/admin/login', (req, res, next) => {
 });
 
 // --- ROUTES AUTH ---
-app.post('/api/admin/login', async (req, res) => {
-    const { username, password } = req.body;
-    const user = await Admin.findOne({ username });
-    if (!user || !bcrypt.compareSync(password, user.password)) return res.status(401).json({ error: 'Identifiants incorrects.' });
-    let ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-    if (ip && ip.includes(',')) ip = ip.split(',')[0].trim();
     let country = 'Inconnu', city = '', lat = null, lng = null;
     try { 
         if (ip && ip !== '::1' && ip !== '127.0.0.1') { 
             const r = await fetch(`https://ipapi.co/${ip}/json/`); 
             const d = await r.json(); 
-            country = d.country_name || 'Inconnu'; 
-            city = d.city || '';
-            lat = typeof d.latitude === 'number' ? d.latitude : null;
-            lng = typeof d.longitude === 'number' ? d.longitude : null;
+            if (!d.error) {
+                country = d.country_name || 'Inconnu'; 
+                city = d.city || '';
+                lat = typeof d.latitude === 'number' ? d.latitude : null;
+                lng = typeof d.longitude === 'number' ? d.longitude : null;
+            } else {
+                // Fallback ip-api.com
+                const r2 = await fetch(`http://ip-api.com/json/${ip}`);
+                const d2 = await r2.json();
+                if (d2.status === 'success') {
+                    country = d2.country || 'Inconnu';
+                    city = d2.city || '';
+                    lat = d2.lat;
+                    lng = d2.lon;
+                }
+            }
         } 
     } catch (e) {}
-    // 👇 On stocke maintenant lat/lng/city
-    await Log.create({ username: user.username, ip, country, city, lat, lng });
-    const token = crypto.randomBytes(16).toString('hex');
-    await Session.create({ token, username: user.username, role: user.role });
-    await audit(user.username, 'LOGIN', `IP: ${ip} (${country}${city ? ' - ' + city : ''})`);
-    res.json({ token, role: user.role, username: user.username });
-});
 
 app.post('/api/admin/change-my-password', authenticate, async (req, res) => {
     const { currentPassword, newPassword } = req.body;
