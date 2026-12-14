@@ -176,7 +176,34 @@
     let previewPlayer = null;
     let editingSongId = null;
 
-    window.onload = () => { if (token) showAdminScreen(); };
+    // 👇 VÉRIFICATION DE LA SESSION AU CHARGEMENT 👇
+    window.onload = async () => {
+        if (!token) return;
+        try {
+            const res = await fetch('/api/admin/stats', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': token }
+            });
+            if (res.ok) {
+                showAdminScreen();
+            } else {
+                // Token expiré ou invalide : on nettoie et on affiche le login
+                logout();
+            }
+        } catch (e) {
+            logout();
+        }
+    };
+
+    // 👇 FONCTION UTILITAIRE EN CAS DE 401 PENDANT UNE ACTION 👇
+    function handleAuthError(res, data) {
+        if (res.status === 401) {
+            alert("Ta session a expiré. Tu vas être déconnecté pour te reconnecter.");
+            logout();
+            return true;
+        }
+        return false;
+    }
 
     function switchTab(tabId) {
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
@@ -203,7 +230,15 @@
         } else { document.getElementById('loginMsg').textContent = data.error; }
     }
 
-    function logout() { localStorage.clear(); location.reload(); }
+    function logout() { 
+        localStorage.removeItem('adminToken');
+        localStorage.removeItem('adminRole');
+        localStorage.removeItem('adminUsername');
+        token = null; role = null; username = null;
+        document.getElementById('adminScreen').classList.add('hidden');
+        document.getElementById('loginScreen').classList.remove('hidden');
+        document.getElementById('loginMsg').textContent = "Session expirée ou déconnecté.";
+    }
 
     function showAdminScreen() {
         document.getElementById('loginScreen').classList.add('hidden');
@@ -223,9 +258,9 @@
     async function updateRoomCount() {
         const res = await fetch('/api/admin/stats', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
         if (res.ok) { const data = await res.json(); document.getElementById('roomCount').textContent = data.rooms; }
+        else if (res.status === 401) { logout(); }
     }
 
-    // --- PRÉ-ÉCOUTE YOUTUBE ---
     function updatePreview() {
         const url = document.getElementById('songUrl').value;
         const match = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
@@ -243,7 +278,6 @@
     }
     const tag = document.createElement('script'); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
 
-    // --- CATÉGORIES ---
     async function loadCategoriesForSelect() {
         const res = await fetch('/api/categories');
         const cats = await res.json();
@@ -253,25 +287,18 @@
         cats.forEach(c => { const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); });
     }
 
-    // 👇 AFFICHAGE DES CATÉGORIES AVEC BOUTONS 👇
     async function loadCategories() {
         const res = await fetch('/api/categories');
         const cats = await res.json();
-        const cont = document.getElementById('catListContainer'); 
-        cont.innerHTML = '';
-        
+        const cont = document.getElementById('catListContainer'); cont.innerHTML = '';
         cats.forEach(c => {
             const div = document.createElement('div'); div.className = 'list-item';
             div.innerHTML = `<span>${c.name}</span>`;
-            
             const actions = document.createElement('div'); actions.className = 'action-btns';
-            
             const editBtn = document.createElement('button'); editBtn.innerHTML = '✏️'; editBtn.style.background = '#f59e0b';
             editBtn.onclick = () => renameCategory(c.name);
-            
             const delBtn = document.createElement('button'); delBtn.innerHTML = '🗑️'; delBtn.className = "btn-danger";
             delBtn.onclick = () => deleteCategory(c.name);
-            
             actions.appendChild(editBtn); actions.appendChild(delBtn); div.appendChild(actions);
             cont.appendChild(div);
         });
@@ -282,38 +309,22 @@
         if(!name) return;
         const res = await fetch('/api/admin/add-category', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ name }) });
         if(res.ok) { document.getElementById('newCatName').value = ''; loadCategories(); loadCategoriesForSelect(); }
+        else if (res.status === 401) logout();
     }
 
-    // 👇 NOUVELLES FONCTIONS RENOMMER/SUPPRIMER 👇
     async function renameCategory(oldName) {
         const newName = prompt(`Nouveau nom pour la catégorie "${oldName}" :`, oldName);
         if (!newName || newName === oldName) return;
-
-        const res = await fetch('/api/admin/rename-category', { 
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, 
-            body: JSON.stringify({ oldName, newName }) 
-        });
-        const data = await res.json();
-        if (res.ok) {
-            loadCategories(); 
-            loadCategoriesForSelect();
-        } else { alert(data.error); }
+        const res = await fetch('/api/admin/rename-category', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ oldName, newName }) });
+        if (res.ok) { loadCategories(); loadCategoriesForSelect(); } else if (res.status === 401) logout();
     }
 
     async function deleteCategory(name) {
-        if (!confirm(`Supprimer la catégorie "${name}" ? (Les musiques ne seront pas supprimées, elles seront juste retirées de cette catégorie)`)) return;
-        
-        const res = await fetch('/api/admin/delete-category', { 
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, 
-            body: JSON.stringify({ name }) 
-        });
-        if (res.ok) {
-            loadCategories(); 
-            loadCategoriesForSelect();
-        } else { alert("Erreur lors de la suppression"); }
+        if (!confirm(`Supprimer la catégorie "${name}" ?`)) return;
+        const res = await fetch('/api/admin/delete-category', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ name }) });
+        if (res.ok) { loadCategories(); loadCategoriesForSelect(); } else if (res.status === 401) logout();
     }
 
-    // --- SONGS ---
     async function saveSong() {
         const title = document.getElementById('songTitle').value.trim();
         const artist = document.getElementById('songArtist').value.trim();
@@ -338,6 +349,7 @@
         } else { 
             document.getElementById('formMsg').textContent = "❌ " + data.error; 
             document.getElementById('formMsg').className = "msg error";
+            if (handleAuthError(res, data)) return;
         }
     }
 
@@ -391,16 +403,15 @@
                 delBtn.onclick = () => deleteSong(song._id);
                 actions.appendChild(editBtn); actions.appendChild(delBtn); div.appendChild(actions); container.appendChild(div);
             });
-        }
+        } else if (res.status === 401) logout();
     }
 
     async function deleteSong(id) {
         if (!confirm("Supprimer définitivement cette musique ?")) return;
-        await fetch('/api/admin/delete-song', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ songId: id }) });
-        loadSongs();
+        const res = await fetch('/api/admin/delete-song', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ songId: id }) });
+        if (res.ok) loadSongs(); else if (res.status === 401) logout();
     }
 
-    // --- HISTORIQUE / LOGS / ADMINS ---
     async function loadHistory() {
         const res = await fetch('/api/admin/history', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
         if(res.ok) {
@@ -411,8 +422,9 @@
                 tr.innerHTML = `<td>${new Date(h.date).toLocaleString('fr-FR')}</td><td>${h.category}</td><td><strong>${h.winner}</strong></td><td>${h.scores[0]?.score || 0} pts</td>`;
                 tbody.appendChild(tr);
             });
-        }
+        } else if (res.status === 401) logout();
     }
+
     async function loadLogs() {
         const res = await fetch('/api/admin/logs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
         if(res.ok) {
@@ -423,8 +435,9 @@
                 tr.innerHTML = `<td>${new Date(l.date).toLocaleString('fr-FR')}</td><td><strong>${l.username}</strong></td><td>${l.ip}</td><td>${l.country}</td>`;
                 tbody.appendChild(tr);
             });
-        }
+        } else if (res.status === 401) logout();
     }
+
     async function loadAdmins() {
         const res = await fetch('/api/admin/list-admins', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token } });
         if(res.ok) {
@@ -442,15 +455,18 @@
                 }
                 tbody.appendChild(tr);
             });
-        }
+        } else if (res.status === 401) logout();
     }
+
     async function updatePassword(user) {
         const pass = prompt(`Nouveau MDP pour ${user} :`);
         if(pass) await fetch('/api/admin/update-password', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ targetUsername: user, newPassword: pass }) });
     }
+
     async function deleteAdmin(user) {
         if(confirm(`Supprimer ${user} ?`)) await fetch('/api/admin/delete-admin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': token }, body: JSON.stringify({ targetUsername: user }) }), loadAdmins();
     }
+
     async function createAdmin() {
         const u = document.getElementById('newAdminUser').value, p = document.getElementById('newAdminPass').value;
         if(!u||!p) return;
