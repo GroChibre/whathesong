@@ -21,10 +21,7 @@ function rateLimit(key, max, windowMs) {
     b.count++;
     return b.count <= max;
 }
-setInterval(() => {
-    const now = Date.now();
-    for (const [k, b] of rateBuckets.entries()) if (now - b.start > 120000) rateBuckets.delete(k);
-}, 60000);
+setInterval(() => { const now = Date.now(); for (const [k, b] of rateBuckets.entries()) if (now - b.start > 120000) rateBuckets.delete(k); }, 60000);
 
 // --- FALLBACKS IA ---
 const FALLBACK_ROASTS = ["Franchement, il fallait le faire exprès ! 🤦‍♂️","Même mon grand-père aurait trouvé mieux ! 👴","C'était pas ça du tout, mais on apprécie l'effort ! 😂","Tu as confondu avec une autre chanson là, non ? 🤔","Aïe... ça pique un peu les oreilles ! 🙉","Le vrai titre était plus simple que ça... 😅","On dirait que tu as tapé au hasard ! 🎲"];
@@ -61,7 +58,8 @@ mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 30000, con
 .catch(err => console.error("❌ MongoDB:", err));
 
 // --- SCHÉMAS ---
-const SongSchema = new mongoose.Schema({ title: String, artist: String, category: [String], youtubeId: String, startAt: { type: Number, default: 15 } });
+// 🆕 customCover ajouté
+const SongSchema = new mongoose.Schema({ title: String, artist: String, category: [String], youtubeId: String, startAt: { type: Number, default: 15 }, customCover: String });
 const Song = mongoose.model('Song', SongSchema);
 const CategorySchema = new mongoose.Schema({ name: String });
 const Category = mongoose.model('Category', CategorySchema);
@@ -219,23 +217,29 @@ app.post('/api/admin/delete-category', authenticate, async (req, res) => {
     res.json({ success: true });
 });
 
+// 🆕 Accepte customCover dans add-song / edit-song
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
-    const { title, artist, youtubeUrl, category, startAt } = req.body;
+    const { title, artist, youtubeUrl, category, startAt, customCover } = req.body;
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
     if (!match) return res.status(400).json({ error: 'Lien invalide' });
     const existing = await Song.findOne({ title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } });
     if (existing) return res.status(400).json({ error: 'Cette musique existe déjà !' });
-    await Song.create({ title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 });
+    const data = { title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 };
+    if (customCover && customCover.trim()) data.customCover = customCover.trim();
+    await Song.create(data);
     await audit(req.user.username, 'ADD_SONG', `${title} - ${artist}`);
     res.json({ success: true, message: 'Chanson ajoutée !' });
 });
 app.post('/api/admin/edit-song', authenticate, async (req, res) => {
-    const { songId, title, artist, youtubeUrl, category, startAt } = req.body;
+    const { songId, title, artist, youtubeUrl, category, startAt, customCover } = req.body;
     const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
     if (!match) return res.status(400).json({ error: 'Lien invalide' });
     const existing = await Song.findOne({ _id: { $ne: songId }, title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } });
     if (existing) return res.status(400).json({ error: 'Une autre musique avec ce titre existe déjà !' });
-    await Song.findByIdAndUpdate(songId, { title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 });
+    const update = { title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 };
+    if (customCover && customCover.trim()) update.customCover = customCover.trim();
+    else update.customCover = ''; // 🆕 vide = pas de cover custom (retour à l'auto)
+    await Song.findByIdAndUpdate(songId, update);
     await audit(req.user.username, 'EDIT_SONG', `${title} - ${artist}`);
     res.json({ success: true, message: 'Chanson modifiée !' });
 });
@@ -277,9 +281,9 @@ app.post('/api/admin/verify-links', authenticate, async (req, res) => {
 });
 
 app.post('/api/admin/export-data', authenticate, async (req, res) => {
-    const songs = await Song.find({}, 'title artist category youtubeId startAt');
+    const songs = await Song.find({}, 'title artist category youtubeId startAt customCover');
     const categories = await Category.find({}, 'name');
-    res.json({ exportedAt: new Date().toISOString(), categories: categories.map(c => c.name), songs: songs.map(s => ({ title: s.title, artist: s.artist, category: s.category, youtubeId: s.youtubeId, startAt: s.startAt })) });
+    res.json({ exportedAt: new Date().toISOString(), categories: categories.map(c => c.name), songs: songs.map(s => ({ title: s.title, artist: s.artist, category: s.category, youtubeId: s.youtubeId, startAt: s.startAt, customCover: s.customCover || '' })) });
 });
 app.post('/api/admin/import-data', authenticate, async (req, res) => {
     const { songs, categories } = req.body;
@@ -292,7 +296,9 @@ app.post('/api/admin/import-data', authenticate, async (req, res) => {
         if (existing) { skippedSongs++; continue; }
         const cats = Array.isArray(s.category) ? s.category : (s.category ? [s.category] : ['Général']);
         for (const c of cats) { const exists = await Category.findOne({ name: c }); if (!exists) { await Category.create({ name: c }); addedCats++; } }
-        await Song.create({ title: s.title, artist: s.artist, category: cats, youtubeId: s.youtubeId, startAt: s.startAt || 15 });
+        const data = { title: s.title, artist: s.artist, category: cats, youtubeId: s.youtubeId, startAt: s.startAt || 15 };
+        if (s.customCover && s.customCover.trim()) data.customCover = s.customCover.trim();
+        await Song.create(data);
         addedSongs++;
     }
     await audit(req.user.username, 'IMPORT_DATA', `${addedSongs} musiques, ${addedCats} catégories`);
@@ -320,7 +326,17 @@ app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(a
 app.post('/api/admin/history', authenticate, isRoot, async (req, res) => res.json(await History.find().sort({ date: -1 }).limit(50)));
 
 // --- HELPERS JEU ---
-function getPlayersList(roomId) { const room = rooms.get(roomId); if (!room) return []; return Array.from(room.players.values()).map(p => ({ name: p.name, score: p.score, avatar: p.avatar, team: p.team || null })); }
+// 🆕 getPlayersList : ajout du champ `solved`
+function getPlayersList(roomId) {
+    const room = rooms.get(roomId); if (!room) return [];
+    return Array.from(room.players.entries()).map(([sid, p]) => {
+        const prog = room.playerProgress[sid];
+        return {
+            name: p.name, score: p.score, avatar: p.avatar, team: p.team || null,
+            solved: !!(prog && prog.title && prog.artist)
+        };
+    });
+}
 function getTeamScores(roomId) { const room = rooms.get(roomId); if (!room) return null; let red = 0, blue = 0; room.players.forEach(p => { if (p.team === 'red') red += p.score; else if (p.team === 'blue') blue += p.score; }); return { red, blue }; }
 function assignTeam(room) { if (!room.teamMode) return null; let red = 0, blue = 0; room.players.forEach(p => { if (p.team === 'red') red++; else if (p.team === 'blue') blue++; }); return red <= blue ? 'red' : 'blue'; }
 function maskTitle(title) { return title.split('').map((c, i) => { if (c === ' ' || c === "'" || c === '-' || c === '’') return c; return i % 2 === 0 ? '_' : c; }).join(''); }
@@ -347,6 +363,7 @@ async function launchNextSong(roomId, increment = true) {
         if (availableSongs.length === 0) { await endGame(roomId, `Plus de chansons disponibles dans ces thèmes !`); return; }
         const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
         room.usedSongIds.add(song._id.toString()); room.currentSong = song; room.playerProgress = {}; room.readyPlayers.clear(); room.songStartTime = Date.now();
+        emitPlayers(roomId); // 🆕 push la liste avec solved=false pour effacer les ✅
         if (increment) room.playedCount++;
         await SongStat.findOneAndUpdate({ songId: song._id.toString() }, { $inc: { timesPlayed: 1 }, $setOnInsert: { title: song.title, artist: song.artist } }, { upsert: true });
         io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration, currentCount: room.playedCount, maxSongs: room.maxSongs, hostMode: !!room.hostMode });
@@ -478,18 +495,11 @@ io.on('connection', (socket) => {
     const players = getPlayersList(roomId);
     const teamScores = getTeamScores(roomId);
     const resultDuration = room.resultDuration || 5;
-
-    // 🆕 Ajout de la musique à la liste des musiques jouées
     if (!room.playedSongs) room.playedSongs = [];
-    room.playedSongs.push({ title: song.title, artist: song.artist, youtubeId: song.youtubeId });
-
+    room.playedSongs.push({ title: song.title, artist: song.artist, youtubeId: song.youtubeId, customCover: song.customCover || '' });
     io.to(roomId).emit('songRevealed', { song, players, teamScores, resultDuration });
     room.currentSong = null;
-
-    room.revealTimer = setTimeout(() => {
-        room.revealTimer = null;
-        if (rooms.has(roomId)) launchNextSong(roomId, true);
-    }, resultDuration * 1000);
+    room.revealTimer = setTimeout(() => { room.revealTimer = null; if (rooms.has(roomId)) launchNextSong(roomId, true); }, resultDuration * 1000);
   });
 
   socket.on('skipBlocked', (roomId) => {
