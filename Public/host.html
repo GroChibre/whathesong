@@ -30,6 +30,8 @@
         #playerList { list-style:none; }
         #playerList li { display:flex; justify-content:space-between; padding:8px; background:rgba(255,255,255,0.03); border-radius:8px; margin-bottom:5px; font-size:0.9rem; }
         .score { color:var(--primary); font-weight:800; display:inline-block; }
+        .solved-check { margin-left: 4px; animation: checkPop 0.5s ease-out; }
+        @keyframes checkPop { 0% { transform: scale(0); } 60% { transform: scale(1.4); } 100% { transform: scale(1); } }
         .timer-bar { height:12px; background:rgba(255,255,255,0.1); border-radius:6px; overflow:hidden; margin-bottom:15px; }
         .timer-fill { height:100%; width:100%; background:linear-gradient(90deg,var(--primary),#ec4899); transition:width 0.1s linear; }
         #status { font-size:1.4rem; font-weight:700; margin:15px 0; min-height:40px; }
@@ -42,7 +44,6 @@
         .controls button { flex:1; }
         .secondary { background:rgba(255,255,255,0.08); }
         @media (max-width:900px){ .layout{flex-direction:column;} .right{width:100%;} }
-
         button { position: relative; overflow: hidden; }
         .ripple { position: absolute; border-radius: 50%; background: rgba(255,255,255,0.5); transform: scale(0); animation: rippleAnim 0.6s linear; pointer-events: none; }
         @keyframes rippleAnim { to { transform: scale(4); opacity: 0; } }
@@ -144,17 +145,12 @@
     const $ = id => document.getElementById(id);
 
     document.addEventListener('click', (e) => {
-        const btn = e.target.closest('button');
-        if (!btn) return;
+        const btn = e.target.closest('button'); if (!btn) return;
         const rect = btn.getBoundingClientRect();
-        const ripple = document.createElement('span');
-        const size = Math.max(rect.width, rect.height);
-        ripple.className = 'ripple';
-        ripple.style.width = ripple.style.height = size + 'px';
-        ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
-        ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
-        btn.appendChild(ripple);
-        setTimeout(() => ripple.remove(), 600);
+        const ripple = document.createElement('span'); const size = Math.max(rect.width, rect.height);
+        ripple.className = 'ripple'; ripple.style.width = ripple.style.height = size + 'px';
+        ripple.style.left = (e.clientX - rect.left - size / 2) + 'px'; ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
+        btn.appendChild(ripple); setTimeout(() => ripple.remove(), 600);
     });
     window.pulseEl = (el) => { if (!el) return; el.classList.remove('score-pulse'); void el.offsetWidth; el.classList.add('score-pulse'); };
     window.flashScreen = () => { const f = document.createElement('div'); f.className = 'flash-overlay'; document.body.appendChild(f); setTimeout(() => f.remove(), 350); };
@@ -195,18 +191,27 @@
         $('qrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`;
         applyTheme(categories);
         currentTeamMode = !!teamMode;
-        // 🆕 Bouton visible au départ
-        $('startBtn').classList.remove('hidden');
-        $('startBtn').textContent = '▶ Lancer la partie';
-        $('startBtn').disabled = true; // activé quand un joueur rejoint
+        $('startBtn').classList.remove('hidden'); $('startBtn').textContent = '▶ Lancer la partie'; $('startBtn').disabled = true;
     });
 
+    // 🆕 checkmark dans le classement de l'hôte
     socket.on('playerListUpdated', data => updatePlayers(data.players, data.teamScores));
     function updatePlayers(players, teamScores){
         $('playerList').innerHTML='';
-        players.sort((a,b)=>b.score-a.score).forEach((p,i)=>{ const li=document.createElement('li'); const left=document.createElement('span'); left.textContent=`${i===0&&p.score>0?'🥇 ':''}${p.avatar||'👤'} ${p.name}`; if(p.team){ const tb=document.createElement('span'); tb.style.fontSize='0.7rem'; tb.style.marginLeft='6px'; tb.style.color=p.team==='red'?'#f87171':'#93c5fd'; tb.textContent=p.team==='red'?'ROUGE':'BLEU'; left.appendChild(tb); } const sc=document.createElement('span'); sc.className='score'; sc.textContent=`${p.score} pts`; li.appendChild(left); li.appendChild(sc); $('playerList').appendChild(li); });
+        players.sort((a,b)=>b.score-a.score).forEach((p,i)=>{
+            const li=document.createElement('li');
+            const left=document.createElement('span');
+            left.textContent=`${i===0&&p.score>0?'🥇 ':''}${p.avatar||'👤'} ${p.name}`;
+            if (p.solved) {
+                const ck = document.createElement('span');
+                ck.className = 'solved-check'; ck.textContent = '✅'; ck.title = 'Titre + Artiste trouvés';
+                left.appendChild(ck);
+            }
+            if(p.team){ const tb=document.createElement('span'); tb.style.fontSize='0.7rem'; tb.style.marginLeft='6px'; tb.style.color=p.team==='red'?'#f87171':'#93c5fd'; tb.textContent=p.team==='red'?'ROUGE':'BLEU'; left.appendChild(tb); }
+            const sc=document.createElement('span'); sc.className='score'; sc.textContent=`${p.score} pts`;
+            li.appendChild(left); li.appendChild(sc); $('playerList').appendChild(li);
+        });
         if(currentTeamMode && teamScores){ $('teamScores').style.display='flex'; $('teamScores').innerHTML=`<span style="color:#f87171;">🔴 ${teamScores.red}</span><span style="color:#93c5fd;">🔵 ${teamScores.blue}</span>`; } else $('teamScores').style.display='none';
-        // n'active le bouton que si la partie n'a pas encore commencé
         if (!$('startBtn').classList.contains('hidden')) $('startBtn').disabled = players.length === 0;
     }
 
@@ -214,15 +219,12 @@
         clearInterval(timerInterval);
         if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('revealCard').classList.add('hidden'); $('revealBtn').classList.remove('hidden');
-        // 🆕 Le bouton "Lancer la partie" disparaît dès que la partie démarre
         $('startBtn').classList.add('hidden');
         $('status').textContent = `🎧 Musique ${currentCount}${maxSongs<9999?'/'+maxSongs:''} — À vous de jouer !`;
         pulseEl($('status'));
-
         $('timerFill').classList.remove('urgent');
         if ($('timerBar')) $('timerBar').classList.remove('urgent');
         $('revealCover').classList.remove('cover-glow');
-
         let timeLeft = duration; $('timerFill').style.width='100%'; $('timerFill').style.background='linear-gradient(90deg, var(--primary), #ec4899)';
         timerInterval = setInterval(()=>{
             timeLeft-=0.1;
@@ -230,8 +232,7 @@
             else {
                 $('timerFill').style.width=(timeLeft/duration)*100+'%';
                 if(timeLeft<=5){
-                    $('timerFill').style.background='var(--danger)';
-                    $('timerFill').classList.add('urgent');
+                    $('timerFill').style.background='var(--danger)'; $('timerFill').classList.add('urgent');
                     if ($('timerBar')) $('timerBar').classList.add('urgent');
                 }
             }
@@ -247,19 +248,26 @@
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
         flashScreen();
         $('revealCover').src = '';
-        try {
-            const r=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(song.artist+' '+song.title)}&entity=song&limit=1`);
-            const d=await r.json();
-            $('revealCover').src = (d.results&&d.results.length) ? d.results[0].artworkUrl100.replace('100x100bb','600x600bb') : `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
-        } catch(e){ $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; }
-        $('revealCover').onerror = () => { $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; $('revealCover').onerror = null; };
+        $('revealCover').classList.remove('cover-glow');
+
+        // 🆕 Cover custom prioritaire
+        if (song.customCover) {
+            $('revealCover').onerror = () => { $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; $('revealCover').onerror = null; };
+            $('revealCover').src = song.customCover;
+        } else {
+            try {
+                const r=await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(song.artist+' '+song.title)}&entity=song&limit=1`);
+                const d=await r.json();
+                $('revealCover').src = (d.results&&d.results.length) ? d.results[0].artworkUrl100.replace('100x100bb','600x600bb') : `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
+            } catch(e){ $('revealCover').src=`https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; }
+            $('revealCover').onerror = () => { $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; $('revealCover').onerror = null; };
+        }
         $('revealCover').classList.add('cover-glow');
 
         const rd = resultDuration || 5;
         let remaining = rd;
         $('countdownDisplay').style.display = 'block';
         $('countdownDisplay').textContent = `⏭️ Prochaine musique dans ${remaining}s`;
-
         revealCountdownInterval = setInterval(() => {
             remaining--;
             if (remaining > 0) { $('countdownDisplay').textContent = `⏭️ Prochaine musique dans ${remaining}s`; pulseEl($('countdownDisplay')); }
