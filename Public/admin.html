@@ -104,6 +104,20 @@
         .theme-toggle { background: var(--border-card); color: var(--text-main); width: auto; padding: 6px 12px; margin: 0; font-size: 1rem; cursor: pointer; }
         .cover-preview-wrap { display: flex; gap: 15px; align-items: flex-start; }
         .cover-preview-img { width: 150px; height: 150px; border-radius: 8px; object-fit: cover; background: var(--border-card); }
+
+        /* 🆕 Bloc recherche Deezer */
+        .deezer-zone { background: rgba(162,56,255,0.08); border: 1px solid rgba(162,56,255,0.3); border-radius: 6px; padding: 14px; margin-bottom: 16px; }
+        .deezer-zone h3 { margin-bottom: 8px; color: #a238ff; font-size: 0.95rem; }
+        .deezer-zone p { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 10px; }
+        .deezer-result { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 6px; margin-bottom: 6px; cursor: pointer; transition: all 0.15s; }
+        .deezer-result:hover { border-color: #a238ff; background: rgba(162,56,255,0.05); transform: translateX(3px); }
+        .deezer-result img { width: 50px; height: 50px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+        .deezer-result .info { flex: 1; min-width: 0; }
+        .deezer-result .title { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .deezer-result .artist { font-size: 0.8rem; color: var(--text-dim); }
+        .deezer-result .pick { color: #a238ff; font-weight: 700; font-size: 0.8rem; white-space: nowrap; }
+        .deezer-badge { background: #a238ff; color: white; padding: 1px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: 800; margin-left: 5px; }
+
         @media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr; } .header-right { width: 100%; justify-content: flex-end; } #worldMap { height: 320px; } }
         @media (max-width: 600px) { body { padding: 10px; } .list-item { flex-direction: column; align-items: flex-start; } .action-btns { width: 100%; } }
     </style>
@@ -281,17 +295,31 @@
 
         <div id="tab-add" class="tab-content">
             <h3 id="formTitle" style="margin-bottom: 15px;">Ajouter une musique</h3>
-            <label>Lien YouTube</label>
-            <div style="display:flex; gap:8px;">
-                <input type="text" id="songUrl" placeholder="https://youtube.com/watch?v=..." oninput="updatePreview()" style="margin-bottom:10px;">
-                <button class="btn-sm" onclick="autoFillFromYouTube()" style="height:38px; white-space:nowrap;">✨ Auto-remplir</button>
+
+            <!-- 🆕 Recherche Deezer -->
+            <div class="deezer-zone">
+                <h3>🎧 Recherche Deezer (recommandé)</h3>
+                <p>Extrait 30s fiable, pas de vidéo bloquée. Tape un titre et clique sur le bon résultat → formulaire rempli automatiquement.</p>
+                <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                    <input type="text" id="deezerQuery" placeholder="Ex: Faded Alan Walker" style="margin: 0;" onkeydown="if(event.key==='Enter'){ event.preventDefault(); searchDeezer(); }">
+                    <button class="btn-sm" onclick="searchDeezer()" style="white-space: nowrap; padding: 10px 16px; background:#a238ff;">🔍 Rechercher</button>
+                </div>
+                <div id="deezerResults"></div>
             </div>
+
+            <input type="hidden" id="deezerIdField" value="">
+
             <label>Titre</label>
             <input type="text" id="songTitle" placeholder="Ex: Bohemian Rhapsody">
             <label>Artiste</label>
             <input type="text" id="songArtist" placeholder="Ex: Queen">
             <label>Catégories (Ctrl/Cmd multi)</label>
             <select id="songCategory" multiple size="5"></select>
+            <label>Lien YouTube (optionnel si Deezer sélectionné)</label>
+            <div style="display:flex; gap:8px;">
+                <input type="text" id="songUrl" placeholder="https://youtube.com/watch?v=..." oninput="updatePreview()" style="margin-bottom:10px;">
+                <button class="btn-sm" onclick="autoFillFromYouTube()" style="height:38px; white-space:nowrap;">✨ Auto-remplir YT</button>
+            </div>
             <label>Démarrage de l'extrait</label>
             <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
                 <input type="number" id="songStartAt" value="15" min="0" max="300" style="flex:1; margin:0; min-width:80px;">
@@ -300,18 +328,14 @@
                 <button class="btn-sm secondary" onclick="setStartAt(30)">30s</button>
                 <button class="btn-sm secondary" onclick="setStartAt(45)">45s</button>
             </div>
-
-            <!-- 🆕 Champ Cover personnalisée -->
-            <label>URL Cover personnalisée (optionnel — sinon auto iTunes/YouTube)</label>
+            <label>URL Cover personnalisée (optionnel)</label>
             <input type="text" id="songCustomCover" placeholder="https://... (laisse vide pour auto)" oninput="updatePreview()">
-
             <div id="previewContainer" style="display:none; margin-bottom: 15px;">
                 <div class="cover-preview-wrap">
                     <div><label>Pré-écoute</label><div id="ytPreview"></div></div>
                     <div><label>Aperçu cover</label><img id="coverPreview" class="cover-preview-img" src="" alt=""></div>
                 </div>
             </div>
-
             <button id="submitSongBtn" onclick="saveSong()" style="width:auto; padding:10px 24px;">Ajouter</button>
             <button id="cancelEditBtn" class="secondary hidden" onclick="cancelEdit()" style="width:auto; padding:10px 24px; margin-left:8px;">Annuler</button>
             <div id="formMsg" class="msg"></div>
@@ -339,10 +363,10 @@
 
         <div id="tab-import" class="tab-content">
             <h3 style="margin-bottom:12px;">📤 Exporter</h3>
-            <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Sauvegarde complète (musiques + catégories + covers custom) en JSON.</p>
+            <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Sauvegarde complète (musiques + catégories + covers custom + IDs Deezer) en JSON.</p>
             <button onclick="exportData()" style="width:auto; padding:10px 20px;">Télécharger l'export JSON</button>
             <h3 style="margin:25px 0 12px 0;">📥 Importer</h3>
-            <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Colle le contenu d'un export JSON (ou un tableau de musiques).</p>
+            <p style="font-size:0.85rem; color:var(--text-dim); margin-bottom:10px;">Colle le contenu d'un export JSON.</p>
             <textarea id="importText" rows="8" placeholder='{"songs":[...], "categories":[...]}' style="font-family:monospace; font-size:0.8rem;"></textarea>
             <button onclick="importData()" style="width:auto; padding:10px 20px;">Importer</button>
             <div id="importMsg" class="msg"></div>
@@ -535,7 +559,8 @@
             const cats = Array.isArray(song.category) ? song.category.join(', ') : song.category;
             const checked = selectedIds.has(song._id) ? 'checked' : '';
             const customBadge = song.customCover ? ' 🖼️' : '';
-            div.innerHTML = `<div style="display:flex; gap:10px; align-items:center; flex:1; min-width:0;"><input type="checkbox" ${checked} onchange="toggleSelect('${song._id}')" style="width:auto; margin:0;"><div style="min-width:0;"><div style="font-weight:600;">${song.title}${customBadge}</div><div style="font-size:0.8rem; color:var(--text-dim);">${song.artist} <span style="color:var(--blue);">[${cats}]</span></div></div></div><div class="action-btns"><button class="btn-sm btn-warning" onclick='editSong(${JSON.stringify(song).replace(/'/g, "&#39;")})'>✏️</button><button class="btn-sm btn-danger" onclick="deleteSong('${song._id}')">🗑️</button></div>`;
+            const deezerBadge = song.deezerId ? '<span class="deezer-badge">🎧 DZ</span>' : '';
+            div.innerHTML = `<div style="display:flex; gap:10px; align-items:center; flex:1; min-width:0;"><input type="checkbox" ${checked} onchange="toggleSelect('${song._id}')" style="width:auto; margin:0;"><div style="min-width:0;"><div style="font-weight:600;">${song.title}${customBadge}${deezerBadge}</div><div style="font-size:0.8rem; color:var(--text-dim);">${song.artist} <span style="color:var(--blue);">[${cats}]</span></div></div></div><div class="action-btns"><button class="btn-sm btn-warning" onclick='editSong(${JSON.stringify(song).replace(/'/g, "&#39;")})'>✏️</button><button class="btn-sm btn-danger" onclick="deleteSong('${song._id}')">🗑️</button></div>`;
             container.appendChild(div);
         });
         $('selectedCount').textContent = selectedIds.size + ' sélectionnée(s)';
@@ -553,19 +578,24 @@
         $('songTitle').value = song.title; $('songArtist').value = song.artist;
         const sel = $('songCategory'); const cats = Array.isArray(song.category) ? song.category : [song.category];
         for (let i = 0; i < sel.options.length; i++) sel.options[i].selected = cats.includes(sel.options[i].value);
-        $('songUrl').value = `https://youtube.com/watch?v=${song.youtubeId}`; $('songStartAt').value = song.startAt;
-        $('songCustomCover').value = song.customCover || ''; // 🆕
+        $('songUrl').value = song.youtubeId ? `https://youtube.com/watch?v=${song.youtubeId}` : '';
+        $('songStartAt').value = song.startAt;
+        $('songCustomCover').value = song.customCover || '';
+        $('deezerIdField').value = song.deezerId || '';
+        $('deezerQuery').value = '';
+        $('deezerResults').innerHTML = '';
         $('submitSongBtn').textContent = 'Mettre à jour'; $('cancelEditBtn').classList.remove('hidden');
         updatePreview();
         document.querySelectorAll('.tab-btn').forEach(b => { if (b.textContent.includes('Ajouter')) b.click(); });
     }
     function cancelEdit() {
         editingSongId = null; $('formTitle').textContent = 'Ajouter une musique';
-        ['songTitle','songArtist','songUrl','songCustomCover'].forEach(id => $(id).value = '');
+        ['songTitle','songArtist','songUrl','songCustomCover','deezerQuery','deezerIdField'].forEach(id => $(id).value = '');
+        $('deezerResults').innerHTML = '';
         $('songStartAt').value = '15'; $('songCategory').selectedIndex = -1;
         $('submitSongBtn').textContent = 'Ajouter'; $('cancelEditBtn').classList.add('hidden');
         $('formMsg').textContent = ''; $('previewContainer').style.display = 'none';
-        if (previewPlayer) previewPlayer.stopVideo();
+        if (previewPlayer) { try { previewPlayer.stopVideo(); } catch(e) {} }
         document.querySelectorAll('.tab-btn').forEach(b => { if (b.textContent.includes('Gérer')) b.click(); });
     }
     async function saveSong() {
@@ -573,8 +603,10 @@
         const category = Array.from($('songCategory').selectedOptions).map(o => o.value);
         const youtubeUrl = $('songUrl').value.trim(), startAt = $('songStartAt').value;
         const customCover = $('songCustomCover').value.trim();
-        if (!title || !artist || !youtubeUrl || category.length === 0) return $('formMsg').textContent = 'Champs manquants !';
-        let url = '/api/admin/add-song', body = { title, artist, category, youtubeUrl, startAt, customCover };
+        const deezerId = $('deezerIdField').value.trim();
+        if (!title || !artist || category.length === 0) return $('formMsg').textContent = 'Titre, artiste et au moins un thème requis !';
+        if (!youtubeUrl && !deezerId) return $('formMsg').textContent = 'Lien YouTube ou sélection Deezer requis !';
+        let url = '/api/admin/add-song', body = { title, artist, category, youtubeUrl, startAt, customCover, deezerId };
         if (editingSongId) { url = '/api/admin/edit-song'; body.songId = editingSongId; }
         const { ok, data } = await api(url, body);
         if (ok) { $('formMsg').textContent = '✅ ' + data.message; $('formMsg').className = 'msg success'; cancelEdit(); loadSongs(); updateStats(); }
@@ -582,27 +614,65 @@
     }
     function setStartAt(v) { $('songStartAt').value = v; }
 
-    // 🆕 updatePreview : customCover prioritaire
-    async function updatePreview() {
-        const url = $('songUrl').value; const match = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+    // 🆕 Recherche Deezer
+    async function searchDeezer() {
+        const q = $('deezerQuery').value.trim();
+        if (!q) return;
+        const container = $('deezerResults');
+        container.innerHTML = '<p style="color: var(--text-dim); font-size: 0.85rem; padding: 8px;">🔎 Recherche en cours...</p>';
+        const { ok, data } = await api('/api/admin/deezer-search', { query: q });
+        if (!ok || !Array.isArray(data)) {
+            container.innerHTML = '<p style="color: var(--red); font-size: 0.85rem; padding: 8px;">❌ Erreur lors de la recherche</p>';
+            return;
+        }
+        if (data.length === 0) {
+            container.innerHTML = '<p style="color: var(--text-dim); font-size: 0.85rem; padding: 8px;">Aucun résultat</p>';
+            return;
+        }
+        container.innerHTML = '';
+        data.forEach(t => {
+            const item = document.createElement('div');
+            item.className = 'deezer-result';
+            item.innerHTML = `
+                <img src="${t.cover}" alt="" onerror="this.style.display='none'">
+                <div class="info">
+                    <div class="title"></div>
+                    <div class="artist">${t.artist} · ${Math.floor(t.duration/60)}:${String(t.duration%60).padStart(2,'0')}</div>
+                </div>
+                <span class="pick">Choisir →</span>
+            `;
+            item.querySelector('.title').textContent = t.title;
+            item.onclick = () => selectDeezerResult(t);
+            container.appendChild(item);
+        });
+    }
+
+    function selectDeezerResult(t) {
+        $('songTitle').value = t.title;
+        $('songArtist').value = t.artist;
+        $('songCustomCover').value = t.cover;
+        $('deezerIdField').value = t.deezerId;
+        $('songUrl').value = '';
+        $('deezerResults').innerHTML = `<p style="color: var(--green); font-size: 0.85rem; padding: 8px;">✅ "${t.title}" sélectionné (ID Deezer: ${t.deezerId}). Tu peux ajuster puis cliquer sur Ajouter.</p>`;
+        updatePreview();
+    }
+
+    function updatePreview() {
+        const url = $('songUrl').value;
+        const match = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
         const custom = $('songCustomCover').value.trim();
+        const deezerId = $('deezerIdField').value.trim();
         if (match && match[2].length === 11) {
-            $('previewContainer').style.display = 'flex'; const vid = match[2];
+            $('previewContainer').style.display = 'flex';
+            const vid = match[2];
             if (!previewPlayer) previewPlayer = new YT.Player('ytPreview', { height: '150', width: '200', videoId: vid });
             else previewPlayer.loadVideoById(vid);
-            if (custom) {
-                $('coverPreview').src = custom;
-                $('coverPreview').onerror = () => { $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; $('coverPreview').onerror = null; };
-            } else {
-                const t = $('songTitle').value, a = $('songArtist').value;
-                if (t && a) fetchCoverPreview(t, a, vid);
-                else { $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`; $('coverPreview').onerror = null; }
-            }
-        } else if (custom) {
-            // URL pas encore valide mais customCover présent : on affiche quand même la cover perso
+            if (custom) $('coverPreview').src = custom;
+            else $('coverPreview').src = `https://img.youtube.com/vi/${vid}/mqdefault.jpg`;
+        } else if (custom || deezerId) {
             $('previewContainer').style.display = 'flex';
-            $('coverPreview').src = custom;
-            $('coverPreview').onerror = () => { $('coverPreview').onerror = null; };
+            if (previewPlayer) { try { previewPlayer.stopVideo(); } catch(e) {} }
+            if (custom) $('coverPreview').src = custom;
         } else {
             $('previewContainer').style.display = 'none';
         }
@@ -615,7 +685,7 @@
         const url = $('songUrl').value.trim(); if (!url) return alert('Colle un lien YouTube');
         const btn = event.target; btn.disabled = true; btn.textContent = '⏳...';
         const { ok, data } = await api('/api/admin/youtube-info', { url });
-        btn.disabled = false; btn.textContent = '✨ Auto-remplir';
+        btn.disabled = false; btn.textContent = '✨ Auto-remplir YT';
         if (!ok) return alert('❌ ' + data.error);
         $('songTitle').value = data.title; $('songArtist').value = data.artist;
         if (!$('songCustomCover').value.trim()) $('coverPreview').src = data.thumbnail;
