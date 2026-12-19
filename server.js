@@ -58,8 +58,16 @@ mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 30000, con
 .catch(err => console.error("❌ MongoDB:", err));
 
 // --- SCHÉMAS ---
-// 🆕 customCover ajouté
-const SongSchema = new mongoose.Schema({ title: String, artist: String, category: [String], youtubeId: String, startAt: { type: Number, default: 15 }, customCover: String });
+// 🆕 deezerId ajouté
+const SongSchema = new mongoose.Schema({ 
+    title: String, 
+    artist: String, 
+    category: [String], 
+    youtubeId: String, 
+    deezerId: String,
+    startAt: { type: Number, default: 15 }, 
+    customCover: String 
+});
 const Song = mongoose.model('Song', SongSchema);
 const CategorySchema = new mongoose.Schema({ name: String });
 const Category = mongoose.model('Category', CategorySchema);
@@ -108,6 +116,7 @@ app.use('/api/admin/login', (req, res, next) => {
     next();
 });
 
+// --- ROUTES AUTH ---
 app.post('/api/admin/login', async (req, res) => {
     const { username, password } = req.body;
     const user = await Admin.findOne({ username });
@@ -140,9 +149,10 @@ app.post('/api/admin/change-my-password', authenticate, async (req, res) => {
     res.json({ success: true, message: 'Mot de passe mis à jour !' });
 });
 
+// --- STATS / SANTÉ ---
 app.post('/api/admin/stats', authenticate, async (req, res) => {
     try {
-        const songs = await Song.find({}, 'category title artist youtubeId');
+        const songs = await Song.find({}, 'category title artist youtubeId deezerId');
         const categories = await Category.find({}, 'name');
         const adminsCount = await Admin.countDocuments();
         const historyCount = await History.countDocuments();
@@ -200,6 +210,7 @@ app.post('/api/admin/close-room', authenticate, async (req, res) => {
     res.json({ success: true });
 });
 
+// --- CATÉGORIES ---
 app.get('/api/categories', async (req, res) => res.json(await Category.find()));
 app.post('/api/admin/add-category', authenticate, async (req, res) => { if (!req.body.name) return res.status(400); await Category.create({ name: req.body.name }); await audit(req.user.username, 'ADD_CATEGORY', req.body.name); res.json({ success: true }); });
 app.post('/api/admin/rename-category', authenticate, async (req, res) => {
@@ -217,32 +228,66 @@ app.post('/api/admin/delete-category', authenticate, async (req, res) => {
     res.json({ success: true });
 });
 
-// 🆕 Accepte customCover dans add-song / edit-song
+// 🆕 RECHERCHE DEEZER
+app.post('/api/admin/deezer-search', authenticate, async (req, res) => {
+    const { query } = req.body;
+    if (!query || !query.trim()) return res.status(400).json({ error: 'Requête vide' });
+    try {
+        const r = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query.trim())}&limit=8`);
+        const d = await r.json();
+        if (d.error) return res.status(500).json({ error: d.error.message || 'Erreur Deezer' });
+        const results = (d.data || []).map(t => ({
+            deezerId: String(t.id),
+            title: t.title_short || t.title,
+            artist: t.artist.name,
+            cover: t.album.cover_medium,
+            duration: t.duration
+        }));
+        res.json(results);
+    } catch (e) { res.status(500).json({ error: 'Erreur lors de l\'appel Deezer' }); }
+});
+
+// 🆕 add-song : accepte youtubeUrl OU deezerId
 app.post('/api/admin/add-song', authenticate, async (req, res) => {
-    const { title, artist, youtubeUrl, category, startAt, customCover } = req.body;
-    const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
-    if (!match) return res.status(400).json({ error: 'Lien invalide' });
+    const { title, artist, youtubeUrl, category, startAt, customCover, deezerId } = req.body;
+    let youtubeVideoId = '';
+    if (youtubeUrl && youtubeUrl.trim()) {
+        const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+        if (!match) return res.status(400).json({ error: 'Lien YouTube invalide' });
+        youtubeVideoId = match[2];
+    }
+    if (!youtubeVideoId && !deezerId) return res.status(400).json({ error: 'Lien YouTube ou sélection Deezer requis' });
     const existing = await Song.findOne({ title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } });
     if (existing) return res.status(400).json({ error: 'Cette musique existe déjà !' });
-    const data = { title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 };
+    const data = { title, artist, category, startAt: parseInt(startAt) || 15 };
+    if (youtubeVideoId) data.youtubeId = youtubeVideoId;
+    if (deezerId) data.deezerId = deezerId;
     if (customCover && customCover.trim()) data.customCover = customCover.trim();
     await Song.create(data);
-    await audit(req.user.username, 'ADD_SONG', `${title} - ${artist}`);
+    await audit(req.user.username, 'ADD_SONG', `${title} - ${artist}${deezerId ? ' (Deezer)' : ''}`);
     res.json({ success: true, message: 'Chanson ajoutée !' });
 });
+
+// 🆕 edit-song : accepte youtubeUrl OU deezerId
 app.post('/api/admin/edit-song', authenticate, async (req, res) => {
-    const { songId, title, artist, youtubeUrl, category, startAt, customCover } = req.body;
-    const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
-    if (!match) return res.status(400).json({ error: 'Lien invalide' });
+    const { songId, title, artist, youtubeUrl, category, startAt, customCover, deezerId } = req.body;
+    let youtubeVideoId = '';
+    if (youtubeUrl && youtubeUrl.trim()) {
+        const match = youtubeUrl.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/);
+        if (!match) return res.status(400).json({ error: 'Lien YouTube invalide' });
+        youtubeVideoId = match[2];
+    }
+    if (!youtubeVideoId && !deezerId) return res.status(400).json({ error: 'Lien YouTube ou sélection Deezer requis' });
     const existing = await Song.findOne({ _id: { $ne: songId }, title: { $regex: new RegExp(`^${title.trim()}$`, 'i') }, artist: { $regex: new RegExp(`^${artist.trim()}$`, 'i') } });
     if (existing) return res.status(400).json({ error: 'Une autre musique avec ce titre existe déjà !' });
-    const update = { title, artist, category, youtubeId: match[2], startAt: parseInt(startAt) || 15 };
-    if (customCover && customCover.trim()) update.customCover = customCover.trim();
-    else update.customCover = ''; // 🆕 vide = pas de cover custom (retour à l'auto)
+    const update = { title, artist, category, startAt: parseInt(startAt) || 15, youtubeId: youtubeVideoId || '' };
+    if (deezerId) update.deezerId = deezerId; else update.deezerId = '';
+    if (customCover && customCover.trim()) update.customCover = customCover.trim(); else update.customCover = '';
     await Song.findByIdAndUpdate(songId, update);
     await audit(req.user.username, 'EDIT_SONG', `${title} - ${artist}`);
     res.json({ success: true, message: 'Chanson modifiée !' });
 });
+
 app.post('/api/admin/list-songs', authenticate, async (req, res) => res.json(await Song.find()));
 app.post('/api/admin/delete-song', authenticate, async (req, res) => { const song = await Song.findById(req.body.songId); if (song) await audit(req.user.username, 'DELETE_SONG', `${song.title} - ${song.artist}`); await Song.findByIdAndDelete(req.body.songId); res.json({ success: true }); });
 app.post('/api/admin/delete-songs-batch', authenticate, async (req, res) => { const { songIds } = req.body; if (!Array.isArray(songIds) || songIds.length === 0) return res.status(400).json({ error: 'Aucune sélection' }); await Song.deleteMany({ _id: { $in: songIds } }); await audit(req.user.username, 'BATCH_DELETE_SONGS', `${songIds.length} musiques`); res.json({ success: true, deleted: songIds.length }); });
@@ -272,8 +317,15 @@ app.post('/api/admin/verify-links', authenticate, async (req, res) => {
     for (let i = 0; i < songs.length; i += chunkSize) {
         const chunk = songs.slice(i, i + chunkSize);
         const results = await Promise.all(chunk.map(async s => {
-            try { const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${s.youtubeId}&format=json`); return { id: s._id, title: s.title, artist: s.artist, ok: r.ok }; }
-            catch (e) { return { id: s._id, title: s.title, artist: s.artist, ok: false }; }
+            try {
+                if (s.deezerId) {
+                    const r = await fetch(`https://api.deezer.com/track/${s.deezerId}`);
+                    const d = await r.json();
+                    return { id: s._id, title: s.title, artist: s.artist, ok: !d.error && !!d.preview, source: 'deezer' };
+                }
+                const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${s.youtubeId}&format=json`);
+                return { id: s._id, title: s.title, artist: s.artist, ok: r.ok, source: 'youtube' };
+            } catch (e) { return { id: s._id, title: s.title, artist: s.artist, ok: false }; }
         }));
         report.push(...results);
     }
@@ -281,9 +333,9 @@ app.post('/api/admin/verify-links', authenticate, async (req, res) => {
 });
 
 app.post('/api/admin/export-data', authenticate, async (req, res) => {
-    const songs = await Song.find({}, 'title artist category youtubeId startAt customCover');
+    const songs = await Song.find({}, 'title artist category youtubeId deezerId startAt customCover');
     const categories = await Category.find({}, 'name');
-    res.json({ exportedAt: new Date().toISOString(), categories: categories.map(c => c.name), songs: songs.map(s => ({ title: s.title, artist: s.artist, category: s.category, youtubeId: s.youtubeId, startAt: s.startAt, customCover: s.customCover || '' })) });
+    res.json({ exportedAt: new Date().toISOString(), categories: categories.map(c => c.name), songs: songs.map(s => ({ title: s.title, artist: s.artist, category: s.category, youtubeId: s.youtubeId || '', deezerId: s.deezerId || '', startAt: s.startAt, customCover: s.customCover || '' })) });
 });
 app.post('/api/admin/import-data', authenticate, async (req, res) => {
     const { songs, categories } = req.body;
@@ -291,12 +343,14 @@ app.post('/api/admin/import-data', authenticate, async (req, res) => {
     let addedSongs = 0, skippedSongs = 0, addedCats = 0;
     if (Array.isArray(categories)) { for (const catName of categories) { const exists = await Category.findOne({ name: catName }); if (!exists) { await Category.create({ name: catName }); addedCats++; } } }
     for (const s of songs) {
-        if (!s.title || !s.artist || !s.youtubeId) { skippedSongs++; continue; }
+        if (!s.title || !s.artist || (!s.youtubeId && !s.deezerId)) { skippedSongs++; continue; }
         const existing = await Song.findOne({ title: { $regex: new RegExp(`^${s.title.trim()}$`, 'i') }, artist: { $regex: new RegExp(`^${s.artist.trim()}$`, 'i') } });
         if (existing) { skippedSongs++; continue; }
         const cats = Array.isArray(s.category) ? s.category : (s.category ? [s.category] : ['Général']);
         for (const c of cats) { const exists = await Category.findOne({ name: c }); if (!exists) { await Category.create({ name: c }); addedCats++; } }
-        const data = { title: s.title, artist: s.artist, category: cats, youtubeId: s.youtubeId, startAt: s.startAt || 15 };
+        const data = { title: s.title, artist: s.artist, category: cats, startAt: s.startAt || 15 };
+        if (s.youtubeId) data.youtubeId = s.youtubeId;
+        if (s.deezerId) data.deezerId = s.deezerId;
         if (s.customCover && s.customCover.trim()) data.customCover = s.customCover.trim();
         await Song.create(data);
         addedSongs++;
@@ -326,15 +380,11 @@ app.post('/api/admin/logs', authenticate, isRoot, async (req, res) => res.json(a
 app.post('/api/admin/history', authenticate, isRoot, async (req, res) => res.json(await History.find().sort({ date: -1 }).limit(50)));
 
 // --- HELPERS JEU ---
-// 🆕 getPlayersList : ajout du champ `solved`
 function getPlayersList(roomId) {
     const room = rooms.get(roomId); if (!room) return [];
     return Array.from(room.players.entries()).map(([sid, p]) => {
         const prog = room.playerProgress[sid];
-        return {
-            name: p.name, score: p.score, avatar: p.avatar, team: p.team || null,
-            solved: !!(prog && prog.title && prog.artist)
-        };
+        return { name: p.name, score: p.score, avatar: p.avatar, team: p.team || null, solved: !!(prog && prog.title && prog.artist) };
     });
 }
 function getTeamScores(roomId) { const room = rooms.get(roomId); if (!room) return null; let red = 0, blue = 0; room.players.forEach(p => { if (p.team === 'red') red += p.score; else if (p.team === 'blue') blue += p.score; }); return { red, blue }; }
@@ -363,10 +413,33 @@ async function launchNextSong(roomId, increment = true) {
         if (availableSongs.length === 0) { await endGame(roomId, `Plus de chansons disponibles dans ces thèmes !`); return; }
         const song = availableSongs[Math.floor(Math.random() * availableSongs.length)];
         room.usedSongIds.add(song._id.toString()); room.currentSong = song; room.playerProgress = {}; room.readyPlayers.clear(); room.songStartTime = Date.now();
-        emitPlayers(roomId); // 🆕 push la liste avec solved=false pour effacer les ✅
+        emitPlayers(roomId);
         if (increment) room.playedCount++;
         await SongStat.findOneAndUpdate({ songId: song._id.toString() }, { $inc: { timesPlayed: 1 }, $setOnInsert: { title: song.title, artist: song.artist } }, { upsert: true });
-        io.to(roomId).emit('newSong', { youtubeId: song.youtubeId, startAt: song.startAt, duration: room.duration, currentCount: room.playedCount, maxSongs: room.maxSongs, hostMode: !!room.hostMode });
+
+        // 🆕 Résolution de l'URL de preview Deezer (fraîche à chaque lancement)
+        let deezerPreview = null;
+        if (song.deezerId) {
+            try {
+                const r = await fetch(`https://api.deezer.com/track/${song.deezerId}`);
+                const d = await r.json();
+                if (d.preview) deezerPreview = d.preview;
+            } catch (e) { console.error('Deezer preview fetch failed:', e); }
+        }
+
+        // 🆕 Durée capée à 30s si Deezer (durée max d'un preview)
+        const effectiveDuration = deezerPreview ? Math.min(room.duration, 30) : room.duration;
+
+        io.to(roomId).emit('newSong', { 
+            youtubeId: song.youtubeId || null,
+            deezerPreview: deezerPreview,
+            deezerId: song.deezerId || null,
+            startAt: song.startAt, 
+            duration: effectiveDuration, 
+            currentCount: room.playedCount, 
+            maxSongs: room.maxSongs, 
+            hostMode: !!room.hostMode 
+        });
     } finally { room.launching = false; }
 }
 
@@ -496,7 +569,8 @@ io.on('connection', (socket) => {
     const teamScores = getTeamScores(roomId);
     const resultDuration = room.resultDuration || 5;
     if (!room.playedSongs) room.playedSongs = [];
-    room.playedSongs.push({ title: song.title, artist: song.artist, youtubeId: song.youtubeId, customCover: song.customCover || '' });
+    // 🆕 deezerId ajouté
+    room.playedSongs.push({ title: song.title, artist: song.artist, youtubeId: song.youtubeId || '', deezerId: song.deezerId || '', customCover: song.customCover || '' });
     io.to(roomId).emit('songRevealed', { song, players, teamScores, resultDuration });
     room.currentSong = null;
     room.revealTimer = setTimeout(() => { room.revealTimer = null; if (rooms.has(roomId)) launchNextSong(roomId, true); }, resultDuration * 1000);
@@ -510,11 +584,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('leaveRoom', (roomId) => {
-    const room = rooms.get(roomId);
-    if (!room) return;
+    const room = rooms.get(roomId); if (!room) return;
     if (room.players.has(socket.id)) {
-        room.players.delete(socket.id);
-        socket.leave(roomId);
+        room.players.delete(socket.id); socket.leave(roomId);
         if (room.players.size === 0) { if (room.revealTimer) { clearTimeout(room.revealTimer); room.revealTimer = null; } rooms.delete(roomId); }
         else emitPlayers(roomId);
         return;
