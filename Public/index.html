@@ -91,6 +91,7 @@
         .played-song-title { font-weight: 700; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .played-song-artist { font-size: 0.75rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .played-song-yt { font-size: 0.7rem; color: #ef4444; font-weight: 800; flex-shrink: 0; padding: 3px 6px; background: rgba(239,68,68,0.15); border-radius: 4px; }
+        .played-song-yt.deezer { color: #a238ff; background: rgba(162,56,255,0.15); }
         .end-right { flex: 1; text-align: center; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
         .trophy { font-size: 6rem; animation: bounce 1s infinite alternate; margin-bottom: 20px; filter: drop-shadow(0 0 30px rgba(245, 158, 11, 0.6)); }
         @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
@@ -224,6 +225,8 @@
 
                 <div id="songStatus" style="font-size: 1.2rem; font-weight: 600; margin: 20px 0;">Prêt ?</div>
                 <div id="player" style="display:none;"></div>
+                <!-- 🆕 Audio HTML5 (pour Deezer) -->
+                <audio id="audioPlayer" preload="auto" style="display:none;"></audio>
 
                 <div id="revealCard" class="hidden" style="background: rgba(0,0,0,0.4); padding: 20px; border-radius: 16px; margin-bottom: 20px;">
                     <img id="revealCover" src="" class="cover-img" alt="Cover">
@@ -298,8 +301,9 @@
 <script>
     const socket = io();
     const $ = id => document.getElementById(id);
+    // 🆕 Référence audio HTML5
+    const audioPlayer = $('audioPlayer');
 
-    /* ==== HELPERS D'EFFETS ==== */
     document.addEventListener('click', (e) => {
         const btn = e.target.closest('button'); if (!btn) return;
         const rect = btn.getBoundingClientRect();
@@ -336,26 +340,47 @@
     function applyTheme(categories) {
         const j = (Array.isArray(categories)?categories.join(' '):(categories||'')).toLowerCase();
         let color = '#6366f1';
-        if (j.includes('80')) color = '#ec4899';
-        else if (j.includes('90')) color = '#8b5cf6';
-        else if (j.includes('2000')) color = '#3b82f6';
-        else if (j.includes('2010')) color = '#10b981';
-        else if (j.includes('jeux')) color = '#22c55e';
-        else if (j.includes('rap')) color = '#f59e0b';
+        if (j.includes('80')) color = '#ec4899'; else if (j.includes('90')) color = '#8b5cf6';
+        else if (j.includes('2000')) color = '#3b82f6'; else if (j.includes('2010')) color = '#10b981';
+        else if (j.includes('jeux')) color = '#22c55e'; else if (j.includes('rap')) color = '#f59e0b';
         else if (j.includes('rock')) color = '#ef4444';
         document.documentElement.style.setProperty('--primary', color);
         document.documentElement.style.setProperty('--primary-glow', hexToRgba(color, 0.4));
     }
 
     $('volumeSlider').value = currentVolume; updateVolumeIcon(currentVolume);
-    $('volumeSlider').addEventListener('input', e => { currentVolume = parseInt(e.target.value); localStorage.setItem('blindtest_volume', currentVolume); updateVolumeIcon(currentVolume); if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume); });
-    $('volumeIcon').addEventListener('click', () => { currentVolume = currentVolume > 0 ? 0 : 100; $('volumeSlider').value = currentVolume; localStorage.setItem('blindtest_volume', currentVolume); updateVolumeIcon(currentVolume); if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume); });
+    $('volumeSlider').addEventListener('input', e => {
+        currentVolume = parseInt(e.target.value);
+        localStorage.setItem('blindtest_volume', currentVolume);
+        updateVolumeIcon(currentVolume);
+        if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume);
+        audioPlayer.volume = currentVolume / 100;
+    });
+    $('volumeIcon').addEventListener('click', () => {
+        currentVolume = currentVolume > 0 ? 0 : 100;
+        $('volumeSlider').value = currentVolume;
+        localStorage.setItem('blindtest_volume', currentVolume);
+        updateVolumeIcon(currentVolume);
+        if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(currentVolume);
+        audioPlayer.volume = currentVolume / 100;
+    });
     function updateVolumeIcon(v){ $('volumeIcon').textContent = v===0?'🔇':v<50?'🔉':'🔊'; }
     function initAudio(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume(); }
     function playSound(t){ if(!audioCtx) return; const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.connect(g); g.connect(audioCtx.destination); if(t==='success'){o.type='sine';o.frequency.setValueAtTime(400,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(800,audioCtx.currentTime+0.1);g.gain.setValueAtTime(0.5,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+0.3);o.start();o.stop(audioCtx.currentTime+0.3);} else if(t==='fail'){o.type='sawtooth';o.frequency.setValueAtTime(150,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(100,audioCtx.currentTime+0.2);g.gain.setValueAtTime(0.5,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+0.3);o.start();o.stop(audioCtx.currentTime+0.3);} else if(t==='tick'){o.type='square';o.frequency.setValueAtTime(800,audioCtx.currentTime);g.gain.setValueAtTime(0.1,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+0.05);o.start();o.stop(audioCtx.currentTime+0.05);} }
 
     if (localStorage.getItem('bt_playerName')) $('playerName').value = localStorage.getItem('bt_playerName');
     if (localStorage.getItem('bt_avatar')) $('playerAvatar').value = localStorage.getItem('bt_avatar');
+
+    // 🆕 Audio error handler
+    let audioSkipPending = false;
+    audioPlayer.addEventListener('error', () => {
+        if (audioSkipPending) return;
+        if (!audioPlayer.src || audioPlayer.src === window.location.href) return;
+        audioSkipPending = true;
+        $('songStatus').textContent = '⚠️ Audio indisponible, passage à la suivante...';
+        if (currentRoomId) socket.emit('skipBlocked', currentRoomId);
+        setTimeout(() => audioSkipPending = false, 2000);
+    });
 
     window.onYouTubeIframeAPIReady = () => {
         ytPlayer = new YT.Player('player', { height:'0', width:'0', playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,playsinline:1}, events:{
@@ -401,6 +426,7 @@
         if (timerInterval) clearInterval(timerInterval);
         if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         if (ytPlayer && ytPlayer.pauseVideo) { try { ytPlayer.pauseVideo(); } catch(e) {} }
+        try { audioPlayer.pause(); } catch(e) {}
         document.querySelectorAll('.confetti').forEach(e => e.remove());
     };
 
@@ -440,17 +466,11 @@
         }
         $('qrBtn').onclick = () => { const img=$('qrImg'); if(img.style.display==='none'){ img.src=`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/?room=' + roomId)}`; img.style.display='block'; } else img.style.display='none'; };
         ['guessTitle','guessArtist'].forEach(id => {
-            $(id).addEventListener('input', () => {
-                const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim();
-                $('submitAnswerBtn').classList.toggle('btn-ready', !!ready);
-            });
-            $(id).addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') { e.preventDefault(); const hasContent = $('guessTitle').value.trim() || $('guessArtist').value.trim(); if (hasContent && !$('submitAnswerBtn').disabled) $('submitAnswerBtn').click(); }
-            });
+            $(id).addEventListener('input', () => { const ready = $('guessTitle').value.trim() || $('guessArtist').value.trim(); $('submitAnswerBtn').classList.toggle('btn-ready', !!ready); });
+            $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const hasContent = $('guessTitle').value.trim() || $('guessArtist').value.trim(); if (hasContent && !$('submitAnswerBtn').disabled) $('submitAnswerBtn').click(); } });
         });
     }
 
-    // 🆕 updatePlayerList avec checkmark ✅ si p.solved
     function updatePlayerList(players, teamScores) {
         $('playerList').innerHTML = '';
         players.sort((a,b)=>b.score-a.score).forEach((p,i)=>{
@@ -458,13 +478,7 @@
             const left=document.createElement('span');
             const medal = i===0&&p.score>0?'🥇':i===1&&p.score>0?'🥈':'';
             left.textContent = `${medal} ${p.avatar||'👤'} ${p.name}`;
-            if (p.solved) {
-                const ck = document.createElement('span');
-                ck.className = 'solved-check';
-                ck.textContent = '✅';
-                ck.title = 'Titre + Artiste trouvés !';
-                left.appendChild(ck);
-            }
+            if (p.solved) { const ck=document.createElement('span'); ck.className='solved-check'; ck.textContent='✅'; ck.title='Titre + Artiste trouvés'; left.appendChild(ck); }
             if (p.team) { const tb=document.createElement('span'); tb.className='team-badge '+(p.team==='red'?'team-red':'team-blue'); tb.textContent = p.team==='red'?'ROUGE':'BLEU'; left.appendChild(tb); }
             const sc=document.createElement('span'); sc.className='score'; sc.textContent=`${p.score} pts`;
             li.appendChild(left); li.appendChild(sc); $('playerList').appendChild(li);
@@ -477,10 +491,32 @@
 
     socket.on('playerListUpdated', data => updatePlayerList(data.players, data.teamScores));
 
+    function startTimer(duration) {
+        let timeLeft = duration;
+        $('timerFill').style.width='100%'; $('timerFill').style.background='linear-gradient(90deg, var(--primary), #ec4899)';
+        timerInterval = setInterval(()=>{
+            timeLeft-=0.1;
+            if(timeLeft<=0){
+                timeLeft=0; clearInterval(timerInterval);
+                if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
+                try { audioPlayer.pause(); } catch(e) {}
+                socket.emit('revealAnswer', currentRoomId);
+            } else {
+                $('timerFill').style.width=(timeLeft/duration)*100+'%';
+                if(timeLeft<=5){
+                    $('timerFill').style.background='var(--danger)'; $('timerFill').classList.add('urgent');
+                    if ($('timerBar')) $('timerBar').classList.add('urgent');
+                    if(Math.abs(timeLeft-Math.round(timeLeft))<0.05) playSound('tick');
+                }
+            }
+        },100);
+    }
+
+    // 🆕 playSongNow : joue Deezer preview OU YouTube selon le cas
     function playSongNow(data) {
         clearInterval(timerInterval); if(hintTimeout) clearTimeout(hintTimeout);
         if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
-        const {youtubeId, startAt, duration, currentCount, maxSongs} = data;
+        const {youtubeId, deezerPreview, deezerId, startAt, duration, currentCount, maxSongs} = data;
         if (maxSongs < 9999) { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount} / ${maxSongs}`; }
         else { $('songCounter').classList.remove('hidden'); $('songCounter').textContent = `Musique ${currentCount}`; }
         pulseEl($('songCounter'));
@@ -497,23 +533,31 @@
         if (currentHostMode) $('topControls').querySelector('.volume-wrapper').classList.add('hidden');
         $('timerFill').classList.remove('urgent');
         if ($('timerBar')) $('timerBar').classList.remove('urgent');
-        let timeLeft = duration; $('timerFill').style.width='100%'; $('timerFill').style.background='linear-gradient(90deg, var(--primary), #ec4899)';
-        timerInterval = setInterval(()=>{
-            timeLeft-=0.1;
-            if(timeLeft<=0){ timeLeft=0; clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); }
-            else {
-                $('timerFill').style.width=(timeLeft/duration)*100+'%';
-                if(timeLeft<=5){
-                    $('timerFill').style.background='var(--danger)'; $('timerFill').classList.add('urgent');
-                    if ($('timerBar')) $('timerBar').classList.add('urgent');
-                    if(Math.abs(timeLeft-Math.round(timeLeft))<0.05) playSound('tick');
-                }
-            }
-        },100);
-        if (!currentHostMode) { ytPlayer.loadVideoById({videoId:youtubeId, startSeconds:startAt}); ytPlayer.setVolume(currentVolume); ytPlayer.playVideo(); }
+
+        // 🆕 Play audio : Deezer prioritaire, sinon YouTube
+        if (deezerPreview) {
+            try {
+                audioPlayer.src = deezerPreview;
+                audioPlayer.currentTime = 0;
+                audioPlayer.volume = currentVolume / 100;
+                audioPlayer.play().then(() => startTimer(duration)).catch(e => { console.warn('Audio play failed:', e); startTimer(duration); });
+            } catch (e) { startTimer(duration); }
+        } else if (!currentHostMode && youtubeId) {
+            ytPlayer.loadVideoById({videoId: youtubeId, startSeconds: startAt});
+            ytPlayer.setVolume(currentVolume);
+            ytPlayer.playVideo();
+            startTimer(duration);
+        } else {
+            startTimer(duration);
+        }
     }
 
-    socket.on('newSong', data => { if (!ytReady && !currentHostMode) { $('songStatus').textContent='Chargement du lecteur...'; pendingSong=data; return; } playSongNow(data); });
+    socket.on('newSong', data => { 
+        // Deezer preview ne nécessite pas YT ready
+        if (data.deezerPreview) { playSongNow(data); return; }
+        if (!ytReady && !currentHostMode) { $('songStatus').textContent='Chargement du lecteur...'; pendingSong=data; return; } 
+        playSongNow(data); 
+    });
     socket.on('songBlocked', ({title}) => { $('songStatus').textContent = `⚠️ "${title}" est bloquée, passage à la suivante...`; });
 
     $('hintBtn').onclick = () => { initAudio(); $('hintBtn').disabled=true; $('hintBtn').textContent='⏳...'; socket.emit('askHint', currentRoomId); hintTimeout=setTimeout(()=>{ if($('hintBtn').textContent==='⏳...'){ $('hintDisplay').style.display='block'; $('hintDisplay').textContent='💡 Indice : C\'est un tube !'; $('hintBtn').textContent='Indice utilisé'; } },6000); };
@@ -540,34 +584,23 @@
                 return firstSpan && firstSpan.textContent.trim().endsWith(playerName);
             });
             if (myLi) {
-                const sc = myLi.querySelector('.score');
-                if (sc) pulseEl(sc);
-                if (total >= 30) {
-                    const r = myLi.getBoundingClientRect();
-                    burstAt(r.left + r.width / 2, r.top + r.height / 2, 24);
-                }
+                const sc = myLi.querySelector('.score'); if (sc) pulseEl(sc);
+                if (total >= 30) { const r = myLi.getBoundingClientRect(); burstAt(r.left + r.width / 2, r.top + r.height / 2, 24); }
             }
         }
         if (pointsGagnes<0||eliminated) playSound('fail');
-        if (eliminated) {
-            glitchEl($('answerZone'));
-            $('guessTitle').disabled=true; $('guessArtist').disabled=true; $('submitAnswerBtn').disabled=true;
-            $('songStatus').textContent='☠️ Éliminé pour cette manche !';
-            return;
-        }
+        if (eliminated) { glitchEl($('answerZone')); $('guessTitle').disabled=true; $('guessArtist').disabled=true; $('submitAnswerBtn').disabled=true; $('songStatus').textContent='☠️ Éliminé pour cette manche !'; return; }
         if (titleFound) { $('guessTitle').disabled=true; $('guessTitle').value='✅ Trouvé'; }
         if (artistFound) { $('guessArtist').disabled=true; $('guessArtist').value='✅ Trouvé'; }
-        if (pointsGagnes>0) {
-            $('submitAnswerBtn').className='btn-success';
-            $('submitAnswerBtn').textContent=`+${pointsGagnes} pts !${speedBonus>0?` (+${speedBonus} rapide)`:''}`;
-            $('submitAnswerBtn').classList.remove('btn-ready');
-        }
+        if (pointsGagnes>0) { $('submitAnswerBtn').className='btn-success'; $('submitAnswerBtn').textContent=`+${pointsGagnes} pts !${speedBonus>0?` (+${speedBonus} rapide)`:''}`; $('submitAnswerBtn').classList.remove('btn-ready'); }
         else if (pointsGagnes<0) { $('answerZone').classList.add('shake'); setTimeout(()=>$('answerZone').classList.remove('shake'),500); $('submitAnswerBtn').className='btn-danger'; $('submitAnswerBtn').textContent=`${pointsGagnes} pts...`; }
         else { $('answerZone').classList.add('shake'); setTimeout(()=>$('answerZone').classList.remove('shake'),500); $('submitAnswerBtn').className='btn-danger'; $('submitAnswerBtn').textContent='❌ Raté'; }
         setTimeout(()=>{ if(titleFound&&artistFound){ $('submitAnswerBtn').disabled=true; $('submitAnswerBtn').textContent='Parfait !'; } else { $('submitAnswerBtn').className=''; $('submitAnswerBtn').textContent='✅ Valider'; } },2000);
     });
 
-    async function getAlbumCover(title, artist, youtubeId) {
+    // 🆕 getAlbumCover : priorité customCover → iTunes → YouTube → Deezer
+    async function getAlbumCover(title, artist, youtubeId, deezerId, customCover) {
+        if (customCover) return customCover;
         try {
             const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(artist + ' ' + title)}&entity=song&limit=1`);
             const d = await r.json();
@@ -577,16 +610,20 @@
                 const ourArtist = artist.toLowerCase().split(' ft.')[0].split(' feat.')[0].trim();
                 const ourFirstWord = ourArtist.split(/\s+/)[0] || '';
                 const itunesFirstWord = itunesArtist.split(/\s+/)[0] || '';
-                const artistMatch = (ourFirstWord.length > 2 && itunesArtist.includes(ourFirstWord)) ||
-                                    (itunesFirstWord.length > 2 && ourArtist.includes(itunesFirstWord));
+                const artistMatch = (ourFirstWord.length > 2 && itunesArtist.includes(ourFirstWord)) || (itunesFirstWord.length > 2 && ourArtist.includes(itunesFirstWord));
                 if (artistMatch) { const u = res.artworkUrl100; if (u) return u.replace('100x100bb', '600x600bb'); }
             }
-        } catch (e) { console.warn("iTunes échoué, fallback YouTube"); }
-        return `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`;
+        } catch (e) {}
+        if (youtubeId) return `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`;
+        if (deezerId) {
+            try { const r = await fetch(`https://api.deezer.com/track/${deezerId}`); const d = await r.json(); if (d.album && d.album.cover_big) return d.album.cover_big; } catch(e) {}
+        }
+        return '';
     }
 
     socket.on('songRevealed', async ({song, players, teamScores, resultDuration}) => {
         clearInterval(timerInterval); if (ytPlayer && !currentHostMode) ytPlayer.pauseVideo();
+        try { audioPlayer.pause(); } catch(e) {}
         if (revealCountdownInterval) { clearInterval(revealCountdownInterval); revealCountdownInterval = null; }
         $('answerZone').style.display='none'; $('topControls').classList.add('hidden'); $('revealBtn').classList.add('hidden');
         $('revealCard').classList.remove('hidden');
@@ -595,10 +632,12 @@
         $('revealCover').classList.remove('cover-glow');
         $('revealTitle').textContent = song.title; $('revealArtist').textContent = song.artist;
         updatePlayerList(players, teamScores);
-        // 🆕 cover custom prioritaire
-        const coverUrl = song.customCover ? song.customCover : await getAlbumCover(song.title, song.artist, song.youtubeId);
-        $('revealCover').onerror = () => { $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`; $('revealCover').onerror = null; };
-        $('revealCover').src = coverUrl;
+        const coverUrl = await getAlbumCover(song.title, song.artist, song.youtubeId, song.deezerId, song.customCover);
+        $('revealCover').onerror = () => { 
+            if (song.youtubeId) $('revealCover').src = `https://img.youtube.com/vi/${song.youtubeId}/hqdefault.jpg`;
+            $('revealCover').onerror = null; 
+        };
+        if (coverUrl) $('revealCover').src = coverUrl;
         $('revealCover').classList.add('cover-glow');
 
         const rd = resultDuration || 5;
@@ -620,22 +659,25 @@
         songList.innerHTML = '';
         if (Array.isArray(playedSongs) && playedSongs.length > 0) {
             playedSongs.forEach(s => {
+                const hasYT = !!s.youtubeId;
+                const hasDZ = !!s.deezerId;
                 const a = document.createElement('a');
                 a.className = 'played-song-item';
-                a.href = `https://www.youtube.com/watch?v=${s.youtubeId}`;
+                a.href = hasYT ? `https://www.youtube.com/watch?v=${s.youtubeId}` : (hasDZ ? `https://www.deezer.com/track/${s.deezerId}` : '#');
                 a.target = '_blank'; a.rel = 'noopener noreferrer';
                 const img = document.createElement('img');
                 img.className = 'played-song-cover';
-                // 🆕 customCover prioritaire
-                img.src = s.customCover || `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg`;
+                img.src = s.customCover || (hasYT ? `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg` : '');
                 img.alt = ''; img.loading = 'lazy';
-                img.onerror = () => { img.src = `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg`; };
+                img.onerror = () => { if (hasYT) img.src = `https://img.youtube.com/vi/${s.youtubeId}/mqdefault.jpg`; else img.style.display = 'none'; };
                 const info = document.createElement('div'); info.className = 'played-song-info';
                 const title = document.createElement('div'); title.className = 'played-song-title'; title.textContent = s.title;
                 const artist = document.createElement('div'); artist.className = 'played-song-artist'; artist.textContent = s.artist;
                 info.appendChild(title); info.appendChild(artist);
-                const yt = document.createElement('span'); yt.className = 'played-song-yt'; yt.textContent = '▶ YT';
-                a.appendChild(img); a.appendChild(info); a.appendChild(yt);
+                const badge = document.createElement('span');
+                if (hasDZ) { badge.className = 'played-song-yt deezer'; badge.textContent = '🎧 Deezer'; }
+                else if (hasYT) { badge.className = 'played-song-yt'; badge.textContent = '▶ YT'; }
+                a.appendChild(img); a.appendChild(info); if (badge.className) a.appendChild(badge);
                 songList.appendChild(a);
             });
         } else {
@@ -665,7 +707,7 @@
         socket.emit('startNewSong', currentRoomId);
         $('revealCard').classList.add('hidden'); $('revealBtn').classList.add('hidden'); $('topControls').classList.add('hidden');
     };
-    $('revealBtn').onclick = () => { clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); socket.emit('revealAnswer', currentRoomId); };
+    $('revealBtn').onclick = () => { clearInterval(timerInterval); if(ytPlayer && !currentHostMode) ytPlayer.pauseVideo(); try { audioPlayer.pause(); } catch(e) {} socket.emit('revealAnswer', currentRoomId); };
     $('submitAnswerBtn').onclick = () => { const t=$('guessTitle').value==='✅ Trouvé'?'':$('guessTitle').value; const a=$('guessArtist').value==='✅ Trouvé'?'':$('guessArtist').value; if(t||a) socket.emit('submitAnswer',{roomId:currentRoomId,titleGuess:t,artistGuess:a}); };
 </script>
 </body>
